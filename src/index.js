@@ -734,10 +734,77 @@ function mainKeyboard() {
 }
 
 async function incrementStat(env,key,amount=1){const storageKey="stats:"+key;const current=Number(await env.RADAR_KV.get(storageKey)||0);await env.RADAR_KV.put(storageKey,String(current+amount));}
-async function recordOrderStats(env,order){await incrementStat(env,"total");await incrementStat(env,"source:"+encodeURIComponent(order.source||"unknown"));await incrementStat(env,"category:"+classify(order.title,order.description));}
+async function recordOrderStats(env,order){
+  const score=scoreOrder(order);
+  const source=String(order.source||"unknown").slice(0,160);
+  const sourceKey="stats:source_quality:"+encodeURIComponent(source);
+  const current=JSON.parse(await env.RADAR_KV.get(sourceKey)||'{"count":0,"promising":0,"scoreTotal":0}');
+  current.count=(current.count||0)+1;
+  current.scoreTotal=(current.scoreTotal||0)+score;
+  if(score>=65)current.promising=(current.promising||0)+1;
+  await Promise.all([
+    incrementStat(env,"total"),
+    incrementStat(env,"source:"+encodeURIComponent(source)),
+    incrementStat(env,"category:"+classify(order.title,order.description)),
+    incrementStat(env,score>=75?"quality:high":score>=55?"quality:medium":"quality:low")
+  ]);
+  await env.RADAR_KV.put(sourceKey,JSON.stringify(current));
+}
 async function getAlertThreshold(env){const value=Number(await env.RADAR_KV.get("settings:alert_threshold"));return Number.isFinite(value)&&value>=50&&value<=95?value:75;}
 function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return /(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
-async function sendStats(env,chatId){const total=Number(await env.RADAR_KV.get("stats:total")||0),rejected=Number(await env.RADAR_KV.get("stats:rejected")||0);const [sites,bots,auto]=await Promise.all(["sites","bots","auto"].map(k=>env.RADAR_KV.get("stats:category:"+k)));const listed=await env.RADAR_KV.list({prefix:"stats:source:",limit:50});const sources=[];for(const item of listed.keys){const name=decodeURIComponent(item.name.slice("stats:source:".length));sources.push({name,count:Number(await env.RADAR_KV.get(item.name)||0)});}sources.sort((a,b)=>b.count-a.count);const lines=["📊 СТАТИСТИКА РАДАРА","","📥 Всего добавлено: "+total,"🌐 Сайты: "+Number(sites||0),"🤖 Боты: "+Number(bots||0),"⚙️ Автоматизация: "+Number(auto||0),"🚫 Отфильтровано сомнительных/бесплатных: "+rejected,"","📡 По источникам:"];if(sources.length)for(const x of sources.slice(0,10))lines.push("• "+x.name+": "+x.count);else lines.push("Пока нет накопленной статистики.");await tg(env,"sendMessage",{chat_id:chatId,text:lines.join("\n"),reply_markup:mainKeyboard()});}
+async function sendStats(env,chatId){
+  const total=Number(await env.RADAR_KV.get("stats:total")||0);
+  const rejected=Number(await env.RADAR_KV.get("stats:rejected")||0);
+  const [sites,bots,auto,high,medium,low]=await Promise.all(
+    ["sites","bots","auto","quality:high","quality:medium","quality:low"]
+      .map(k=>env.RADAR_KV.get("stats:"+k))
+  );
+  const listed=await env.RADAR_KV.list({prefix:"stats:source_quality:",limit:100});
+  const sources=[];
+  for(const item of listed.keys){
+    const raw=await env.RADAR_KV.get(item.name);
+    if(!raw)continue;
+    try{
+      const data=JSON.parse(raw);
+      const name=decodeURIComponent(item.name.slice("stats:source_quality:".length));
+      const count=Number(data.count||0);
+      sources.push({
+        name,count,
+        promising:Number(data.promising||0),
+        average:count?Math.round(Number(data.scoreTotal||0)/count):0,
+        rate:count?Math.round(Number(data.promising||0)/count*100):0
+      });
+    }catch{}
+  }
+  sources.sort((a,b)=>b.rate-a.rate||b.average-a.average||b.count-a.count);
+  const lines=[
+    "📊 СТАТИСТИКА РАДАРА","",
+    "📥 Всего добавлено: "+total,
+    "🔥 Высокий приоритет (75+): "+Number(high||0),
+    "⭐ Перспективные (55–74): "+Number(medium||0),
+    "▫️ Остальные (0–54): "+Number(low||0),
+    "🌐 Сайты: "+Number(sites||0),
+    "🤖 Боты: "+Number(bots||0),
+    "⚙️ Автоматизация: "+Number(auto||0),
+    "🚫 Отфильтровано сомнительных/бесплатных: "+rejected,
+    "","🏆 КАЧЕСТВО ИСТОЧНИКОВ"
+  ];
+  if(sources.length){
+    for(const x of sources.slice(0,10)){
+      lines.push(
+        "• "+x.name+
+        "\n  Заказов: "+x.count+
+        " · перспективных: "+x.promising+" ("+x.rate+"%)"+
+        " · средний балл: "+x.average+"/100"
+      );
+    }
+    const best=sources.find(x=>x.count>=3);
+    if(best)lines.push("","🥇 Лучший источник по доле перспективных заявок: "+best.name+" ("+best.rate+"%).");
+  }else{
+    lines.push("Пока нет накопленной статистики качества. Она начнёт собираться с новых заказов после обновления.");
+  }
+  await tg(env,"sendMessage",{chat_id:chatId,text:lines.join("\n"),reply_markup:mainKeyboard()});
+}
 async function sendSettings(env,chatId,editMessageId=null){const threshold=await getAlertThreshold(env);const keyboard=[[50,60,65,70,75],[80,85,90,95]].map(row=>row.map(n=>({text:(n===threshold?"✅ ":"")+n,callback_data:"threshold|"+n})));const payload={chat_id:chatId,text:"⚙️ НАСТРОЙКИ\n\nПорог уведомлений: "+threshold+"/100\n\nБот присылает отдельное уведомление только о заказах с оценкой не ниже выбранного значения. Менее перспективные заказы остаются в ленте.\n\nСомнительные и явно бесплатные задания отсекаются.",reply_markup:{inline_keyboard:keyboard}};if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}else await tg(env,"sendMessage",payload);}
 
 async function tg(env,method,payload) {

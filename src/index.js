@@ -119,6 +119,15 @@ async function handleUpdate(update, env) {
     } else if (kind === "sources" && chatId) {
       await tg(env,"answerCallbackQuery",{callback_query_id:callback.id});
       await sendSources(env,chatId);
+    } else if (kind === "source_pack" && chatId) {
+      if(env.ADMIN_CHAT_ID&&chatId!==String(env.ADMIN_CHAT_ID)){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Только для администратора."});return;}
+      const cfg=await getSources(env);
+      const recommended=["digitaltender","FreelanceBay","job_for_bots"];
+      const added=recommended.filter(name=>!cfg.channels.includes(name));
+      cfg.channels=[...cfg.channels,...added];
+      await putSources(env,cfg);
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:added.length?"Добавлено каналов: "+added.length:"Подборка уже подключена."});
+      await sendSources(env,chatId,callback.message.message_id);
     } else if (kind === "source_add" && chatId) {
       if (env.ADMIN_CHAT_ID && chatId !== String(env.ADMIN_CHAT_ID)) { await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Только для администратора."}); return; }
       await env.RADAR_KV.put("pending-source:"+chatId,valueRaw);
@@ -518,6 +527,7 @@ async function sendSources(env,chatId,editMessageId=null){
       keyboard.push([{text:(paused?"▶️ Включить @":"⏸ Пауза @")+name,callback_data:"source_toggle|channel:"+i}]);
     }
   }else lines.push("Пока нет Telegram-каналов.");
+  keyboard.push([{text:"⭐ Добавить проверенную подборку",callback_data:"source_pack|core"}]);
   keyboard.push([{text:"➕ Добавить Telegram-канал",callback_data:"source_add|channel"}],[{text:"➕ Добавить RSS-ленту",callback_data:"source_add|rss"}]);
   cfg.channels.forEach((name,i)=>keyboard.push([{text:"🗑 Удалить @"+name,callback_data:"source_del|channel:"+i}]));
   cfg.rss.forEach((url,i)=>keyboard.push([{text:"🗑 Удалить RSS №"+(i+1),callback_data:"source_del|rss:"+i}]));

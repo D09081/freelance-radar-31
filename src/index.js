@@ -64,7 +64,7 @@ async function handleUpdate(update, env) {
     return;
   }
   if (text === "/help") {
-    await tg(env,"sendMessage",{chat_id:chatId,text:"/feed — последние заказы\n/start — перезапуск"});
+    await tg(env,"sendMessage",{chat_id:chatId,text:"/feed — все заказы\n/sites — сайты\n/bots — Telegram-боты\n/auto — автоматизация и скрипты\n/add — добавить заказ вручную\n/start — перезапуск"});
     return;
   }
   const feedCommands = {"/feed":null,"/sites":"sites","/bots":"bots","/auto":"auto"};
@@ -154,8 +154,16 @@ async function getRecent(env,limit) {
   }
   return orders.sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
 }
+function classify(value) {
+  const text = strip(value).toLowerCase();
+  for (const category of ["sites","bots","auto"]) {
+    if (CATEGORY_KEYWORDS[category].some(keyword=>text.includes(keyword))) return category;
+  }
+  return "other";
+}
 function formatOrder(o,n) {
-  return (n ? n+". " : "")+"💼 "+o.title+"\n"+(o.description ? o.description+"\n" : "")+"Источник: "+(o.source||"Не указан")+"\n"+(o.url||"");
+  const category = o.category || classify(o.title+" "+o.description);
+  return (n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"\\n💼 "+o.title+"\\n"+(o.description ? o.description+"\\n" : "")+"Источник: "+(o.source||"Не указан")+"\\n"+(o.url||"");
 }
 async function tg(env,method,payload) {
   if(!env.BOT_TOKEN) return {ok:false,description:"BOT_TOKEN is missing"};

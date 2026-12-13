@@ -107,7 +107,7 @@ async function handleUpdate(update, env) {
 }
 async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const all = (await getRecent(env,100)).filter(o=>!category || classify(o.title,o.description)===category);
-  const pageSize = 10;
+  const pageSize = 4;
   const pages = Math.max(1,Math.ceil(all.length/pageSize));
   const safePage = Math.min(page,pages);
   const orders = all.slice((safePage-1)*pageSize,safePage*pageSize);
@@ -120,21 +120,24 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
     if (safePage < pages) row.push({text:"Вперёд ➡️",callback_data:"page|"+(category||"all")+"|"+(safePage+1)});
     pageKeyboard.push(row);
   }
-  const headerText = orders.length
-    ? title+"\nНайдено: "+all.length+" · Страница "+safePage+" из "+pages
-    : title+"\nПока нет подходящих заказов. Проверка источников выполняется каждые 15 минут.";
-  const headerPayload = {chat_id:chatId,text:headerText,reply_markup:pageKeyboard.length?{inline_keyboard:pageKeyboard}:mainKeyboard()};
+  const header = title+"\nНайдено: "+all.length+" · Страница "+safePage+" из "+pages;
+  const body = orders.length
+    ? orders.map((order,i)=>formatOrder(order,(safePage-1)*pageSize+i+1)).join("\n\n━━━━━━━━━━━━━━\n\n")
+    : "Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут.";
+  const payload = {
+    chat_id:chatId,
+    text:header+"\n\n"+body,
+    parse_mode:"HTML",
+    disable_web_page_preview:true,
+    reply_markup:pageKeyboard.length?{inline_keyboard:pageKeyboard}:mainKeyboard()
+  };
   if (editMessageId) {
-    headerPayload.message_id = editMessageId;
-    await tg(env,"editMessageText",headerPayload);
+    payload.message_id = editMessageId;
+    await tg(env,"editMessageText",payload);
   } else {
-    await tg(env,"sendMessage",headerPayload);
-  }
-  for (let i=0;i<orders.length;i++) {
-    await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true});
+    await tg(env,"sendMessage",payload);
   }
 }
-
 async function scanFeeds(env) {
   if (!env.RADAR_KV || !env.RSS_FEEDS) return;
   const feeds = env.RSS_FEEDS.split(/\s*,\s*/).filter(Boolean);

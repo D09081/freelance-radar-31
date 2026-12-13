@@ -451,7 +451,7 @@ async function maybePauseSource(env,kind,value,displayName){
 async function scanFeeds(env){
   if (!env.RADAR_KV) return;
   const sources=await getSources(env);
-  const feeds=sources.rss;
+  const feeds=sources.rss.filter(url=>!sources.paused.includes("rss:"+url));
   for (const feedUrl of feeds) {
     try {
       const response = await fetch(feedUrl,{headers:{"user-agent":"FreelanceRadar31/1.0"},signal:AbortSignal.timeout(12000)});
@@ -469,6 +469,7 @@ async function scanFeeds(env){
         await markOrderSeen(env,item.title,description,id);
         await recordOrderStats(env,order);
         const score = scoreOrder(order);
+        await maybePauseSource(env,"rss",feedUrl,new URL(feedUrl).hostname);
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= await getAlertThreshold(env)) {
           const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
@@ -490,7 +491,7 @@ async function scanFeeds(env){
   }
 
   // Public Telegram channel previews; configure usernames in TELEGRAM_CHANNELS.
-  const channels=sources.channels;
+  const channels=sources.channels.filter(username=>!sources.paused.includes("channel:"+username));
   for (const username of channels) {
     try {
       const response = await fetch("https://t.me/s/"+encodeURIComponent(username), {
@@ -515,6 +516,7 @@ async function scanFeeds(env){
         await markOrderSeen(env,item.title,description,id);
         await recordOrderStats(env,order);
         const score=scoreOrder(order);
+        await maybePauseSource(env,"channel",username,"Telegram @"+username);
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=await getAlertThreshold(env)) {
           const alertText="🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Источник: <b>Telegram @"+escapeHtml(username)+"</b>\n"+

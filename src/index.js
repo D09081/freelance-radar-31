@@ -314,7 +314,7 @@ async function scanFeeds(env){
             text:alertText,
             parse_mode:"HTML",
             disable_web_page_preview:true,
-            reply_markup:mainKeyboard()
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)}]]}
           });
         }
       }
@@ -352,7 +352,8 @@ async function scanFeeds(env){
             "Оценка: <b>"+score+"/100</b>\n\n"+formatOrder(order);
           await tg(env,"sendMessage",{
             chat_id:env.ADMIN_CHAT_ID,text:alertText,parse_mode:"HTML",
-            disable_web_page_preview:true,reply_markup:mainKeyboard()
+            disable_web_page_preview:true,
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)}]]}
           });
         }
       }

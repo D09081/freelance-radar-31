@@ -454,10 +454,47 @@ async function handleDashboardApi(request,env){
   let leads=[];try{const rawLeads=await env.RADAR_KV.get("leads:"+chatId);leads=rawLeads?JSON.parse(rawLeads):[];if(!Array.isArray(leads))leads=[];}catch{leads=[];}
   let products=[];try{const rawProducts=await env.RADAR_KV.get("productideas:"+chatId);products=rawProducts?JSON.parse(rawProducts):[];if(!Array.isArray(products))products=[];}catch{products=[];}
   let marketAssets=[];try{const rawAssets=await env.RADAR_KV.get("marketassets:"+chatId);marketAssets=rawAssets?JSON.parse(rawAssets):[];if(!Array.isArray(marketAssets))marketAssets=[];}catch{marketAssets=[];}
+  // Unified sales read model: legacy records remain untouched in KV.
+  const salesClients=clients.map(c=>({
+    id:"contact:"+String(c.id),name:String(c.name||""),company:String(c.company||""),
+    contact:String(c.contact||""),phone:String(c.phone||""),email:String(c.email||""),
+    notes:String(c.notes||""),sources:["contactbook"],orders:[],leads:[],matchWarnings:[]
+  }));
+  const salesKey=value=>{
+    const raw=String(value||"").trim().toLowerCase();
+    if(!raw)return "";
+    const email=raw.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
+    if(email)return "email:"+email[0].toLowerCase();
+    const tg=raw.match(/@([a-z0-9_]{4,})/i);
+    if(tg)return "telegram:"+tg[1].toLowerCase();
+    const digits=raw.replace(/\D/g,"");
+    if(digits.length>=10)return "phone:"+digits.slice(-10);
+    return "";
+  };
+  const contactKeys=c=>[salesKey(c.contact),salesKey(c.phone),salesKey(c.email)].filter(Boolean);
+  const attachUnique=(record,keys)=>{
+    const matches=salesClients.filter(c=>contactKeys(c).some(k=>keys.includes(k)));
+    if(matches.length===1)return matches[0];
+    if(matches.length>1)for(const c of matches)c.matchWarnings.push("Есть неоднозначное совпадение контакта");
+    return null;
+  };
+  for(const order of orders){
+    let target=order.contactBookId?salesClients.find(c=>c.id==="contact:"+order.contactBookId):null;
+    if(!target)target=attachUnique({contact:order.clientContact},[salesKey(order.clientContact)].filter(Boolean));
+    if(target){target.orders.push(order.id);if(!target.sources.includes("orders"))target.sources.push("orders");}
+    else salesClients.push({id:"order:"+order.id,name:order.clientName||order.clientContact||"Клиент по сделке",company:"",contact:order.clientContact||"",phone:"",email:"",notes:"",sources:["orders"],orders:[order.id],leads:[],matchWarnings:[]});
+  }
+  for(const lead of leads){
+    const keys=[salesKey(lead.contact)].filter(Boolean);
+    const target=keys.length?attachUnique(lead,keys):null;
+    if(target){target.leads.push(lead.id);if(!target.sources.includes("leads"))target.sources.push("leads");}
+    else salesClients.push({id:"lead:"+lead.id,name:lead.name||"Потенциальный клиент",company:lead.company||"",contact:lead.contact||"",phone:"",email:"",notes:lead.notes||"",sources:["leads"],orders:[],leads:[lead.id],matchWarnings:[]});
+  }
+  salesClients.sort((a,b)=>(b.orders.length+b.leads.length)-(a.orders.length+a.leads.length));
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),salesClients,pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

@@ -119,7 +119,26 @@ async function auditPublicWebsite(rawUrl){
     {key:"viewport",label:"Мобильный viewport",ok:viewport,detail:viewport?"Мета-тег viewport найден":"Мета-тег viewport не обнаружен"},
     {key:"contact",label:"Контактные признаки",ok:hasContact,detail:hasContact?"В HTML найдены контактные слова или ссылки":"Явные контактные признаки не найдены"}
   ];
-  return {ok:true,url:current.toString(),status:response.status,https:current.protocol==="https:",responseMs:Date.now()-started,title,description:description.slice(0,300),checks,checkedAt:Date.now(),note:"Автоматическая поверхностная проверка HTML. Это не полноценный SEO-, security- или UX-аудит."};
+  const techStack=[];
+  const addTech=(name,detail)=>techStack.push({name,detail});
+  if(/wp-content|wp-includes|wordpress/i.test(html))addTech("WordPress","Обнаружены характерные пути или маркеры WordPress");
+  if(/cdn\.tildacdn\.com|tildacdn|tilda/i.test(html))addTech("Tilda","Обнаружены ресурсы Tilda");
+  if(/bitrix|\bBX\./i.test(html))addTech("1C-Битрикс","Обнаружены характерные маркеры Bitrix");
+  if(/webflow\.com|w-nav|w-ix/i.test(html))addTech("Webflow","Обнаружены ресурсы или классы Webflow");
+  if(/__next|_next\/static|next\/dist/i.test(html))addTech("Next.js","Обнаружены характерные ресурсы Next.js");
+  if(/__nuxt|_nuxt\//i.test(html))addTech("Nuxt","Обнаружены характерные ресурсы Nuxt");
+  if(/cdn\.shopify\.com|shopify/i.test(html))addTech("Shopify","Обнаружены ресурсы Shopify");
+  if(/jquery(?:\.min)?\.js|jquery\.com/i.test(html))addTech("jQuery","Обнаружена библиотека jQuery");
+  if(/react(?:\.production)?\.min\.js|react-dom/i.test(html))addTech("React","Обнаружены маркеры React");
+  if(/googletagmanager\.com|google-analytics\.com|gtag\(/i.test(html))addTech("Google Analytics / Tag Manager","Обнаружены скрипты аналитики Google");
+  if(/yandex\.ru\/metrika|mc\.yandex\.ru/i.test(html))addTech("Яндекс Метрика","Обнаружен счётчик Яндекс Метрики");
+  const opportunities=[];
+  if(!viewport)opportunities.push({key:"mobile",title:"Проверить мобильную адаптацию",service:"Адаптация сайта под смартфоны",reason:"В HTML не найден meta viewport"});
+  if(!description)opportunities.push({key:"seo",title:"Добавить meta description",service:"Базовая SEO-настройка",reason:"Не найдено meta description"});
+  if(!title)opportunities.push({key:"title",title:"Настроить заголовок страницы",service:"SEO и структура страниц",reason:"Не найден тег title"});
+  if(!hasContact)opportunities.push({key:"contact",title:"Улучшить доступность контактов",service:"Формы заявок и контакты",reason:"Не обнаружены явные контактные признаки"});
+  if(current.protocol!=="https:")opportunities.push({key:"https",title:"Проверить подключение HTTPS",service:"Настройка HTTPS",reason:"Сайт использует HTTP"});
+  return {ok:true,url:current.toString(),status:response.status,https:current.protocol==="https:",responseMs:Date.now()-started,title,description:description.slice(0,300),checks,techStack,opportunities,checkedAt:Date.now(),note:"Технологии определяются по публичным HTML-маркерам и могут быть неполными. Проверка поверхностная и не является полноценным SEO-, security- или UX-аудитом."};
 }
 
 async function handleDashboardApi(request,env){

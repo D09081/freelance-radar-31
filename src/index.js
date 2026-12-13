@@ -84,6 +84,19 @@ async function handleUpdate(update, env) {
       const cfg=await getSources(env), list=type==="rss"?cfg.rss:cfg.channels, index=Number.parseInt(indexRaw,10);
       if(Number.isInteger(index)&&list[index]!==undefined){const removed=list.splice(index,1)[0];await putSources(env,cfg);await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник удалён: "+removed});await sendSources(env,chatId,callback.message.message_id);}
       else await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник уже удалён."});
+    } else if (kind === "pitch" && chatId) {
+      const order = await findOrderByPrefix(env, valueRaw);
+      if (!order) {
+        await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Заказ уже недоступен."});
+      } else {
+        await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Готовлю отклик..."});
+        await tg(env, "sendMessage", {
+          chat_id:chatId,
+          text:"✍️ <b>ГОТОВЫЙ ОТКЛИК</b>\n\n"+generatePitch(order),
+          parse_mode:"HTML",
+          disable_web_page_preview:true
+        });
+      }
     } else if ((kind === "fav" || kind === "unfav") && chatId) {
       const order = await findOrderByPrefix(env, valueRaw);
       if (!order) await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Заказ уже недоступен."});
@@ -197,7 +210,7 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const ids=[];
   if(orders.length){
     for(let i=0;i<orders.length;i++){
-      const sent=await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(orders[i].id).slice(0,56)}]]}});
+      const sent=await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(orders[i].id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(orders[i].id).slice(0,56)}]]}});
       if(sent.result?.message_id)ids.push(sent.result.message_id);
     }
   }else{const sent=await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут."});if(sent.result?.message_id)ids.push(sent.result.message_id);}
@@ -313,7 +326,7 @@ async function scanFeeds(env){
             text:alertText,
             parse_mode:"HTML",
             disable_web_page_preview:true,
-            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)}]]}
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}
           });
         }
       }
@@ -352,7 +365,7 @@ async function scanFeeds(env){
           await tg(env,"sendMessage",{
             chat_id:env.ADMIN_CHAT_ID,text:alertText,parse_mode:"HTML",
             disable_web_page_preview:true,
-            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)}]]}
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}
           });
         }
       }
@@ -488,6 +501,26 @@ function formatOrder(o,n) {
     "🆔 <b>ID:</b> <code>"+safeId+"</code>\n"+
     "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n\n"+
     "🔗 "+link;
+}
+
+function generatePitch(order={}) {
+  const title = strip(order.title || "ваш проект").slice(0,180);
+  const description = strip(order.description || "");
+  const category = classify(title,description);
+  const safeTitle = escapeHtml(title);
+  const cleanDetails = description
+    .replace(/https?:\/\/\S+/gi,"")
+    .replace(/\s+/g," ")
+    .trim()
+    .slice(0,420);
+  const detailsLine = cleanDetails
+    ? "\\nИз описания понял задачу так: "+escapeHtml(cleanDetails)+"."
+    : "";
+  let service = "разработку и настройку решения под вашу задачу";
+  if (category === "sites") service = "создание или доработку сайта с адаптацией под мобильные устройства";
+  if (category === "bots") service = "разработку Telegram-бота с нужными командами, кнопками и логикой";
+  if (category === "auto") service = "автоматизацию процесса, интеграции и необходимые скрипты";
+  return "Здравствуйте!\n\nЗаинтересовал ваш проект «"+safeTitle+"».\n\nМогу помочь с "+service+"."+detailsLine+"\n\nПредлагаю коротко обсудить детали: какой результат вы хотите получить, какие функции обязательны и есть ли примеры или техническое задание. После этого смогу предложить конкретный вариант реализации, сроки и стоимость.\n\nГотов ответить на вопросы и обсудить проект.\n\nС уважением!";
 }
 
 function mainKeyboard() {

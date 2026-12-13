@@ -106,7 +106,8 @@ async function scanFeeds(env) {
         if (!KEYWORDS.some(k=>haystack.includes(k))) continue;
         const id = await hash(item.link || item.title);
         if (await env.RADAR_KV.get("seen:"+id)) continue;
-        const description = strip(item.description).slice(0,500);\n        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title+" "+description),createdAt:Date.now()};
+        const description = strip(item.description).slice(0,500);
+        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title+" "+description),createdAt:Date.now()};
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN) {

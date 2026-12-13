@@ -14,6 +14,19 @@ const KEYWORDS = [
   "сделать сайт","нужен сайт","ищу разработчика","ищу программиста","нужен бот"
 ];
 
+const CATEGORY_KEYWORDS = {
+  sites: ["сайт","сайтов","лендинг","landing","wordpress","tilda","битрикс","webflow","интернет-магазин","интернет магазин","веб-сайт","веб сайт","сайт-визитка","сайт визитка","доработка сайта","переделать сайт"],
+  bots: ["telegram бот","телеграм бот","telegram-бот","телеграм-бот","чат-бот","чат бот","бот для бизнеса","разработка бота","создать бота","бот в telegram","бот в телеграм"],
+  auto: ["автоматизация","автоматизировать","интеграция api","интеграция с api","api интеграция","парсер","парсинг","скрипт","написать скрипт","разработка crm","интеграция crm","настроить api","подключить api","webhook","google sheets","автоматизация excel"]
+};
+
+const CATEGORY_LABELS = {
+  sites: "🌐 САЙТЫ",
+  bots: "🤖 БОТЫ",
+  auto: "⚙️ АВТОМАТИЗАЦИЯ",
+  other: "💼 ДРУГОЕ"
+};
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -54,10 +67,12 @@ async function handleUpdate(update, env) {
     await tg(env,"sendMessage",{chat_id:chatId,text:"/feed — последние заказы\n/start — перезапуск"});
     return;
   }
-  if (text === "/feed") {
-    const orders = await getRecent(env,10);
+  const feedCommands = {"/feed":null,"/sites":"sites","/bots":"bots","/auto":"auto"};
+  if (Object.prototype.hasOwnProperty.call(feedCommands,text)) {
+    const category = feedCommands[text];
+    const orders = (await getRecent(env,50)).filter(o=>!category || (o.category || classify(o.title+" "+o.description))===category).slice(0,10);
     if (!orders.length) {
-      await tg(env,"sendMessage",{chat_id:chatId,text:"Пока заказов нет. Источники подключим в настройках."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет заказов в этой категории. Новые заявки проверяются каждые 15 минут."});
       return;
     }
     await tg(env,"sendMessage",{chat_id:chatId,text:orders.map((o,i)=>formatOrder(o,i+1)).join("\n\n").slice(0,3900),disable_web_page_preview:true});
@@ -70,7 +85,7 @@ async function handleUpdate(update, env) {
       await tg(env,"sendMessage",{chat_id:chatId,text:"Формат: /add Название заказа | https://ссылка | описание"});
       return;
     }
-    const order = {id:crypto.randomUUID(),title:parts[0],url:parts[1],description:parts[2]||"",source:"Добавлено вручную",createdAt:Date.now()};
+    const order = {id:crypto.randomUUID(),title:parts[0],url:parts[1],description:parts[2]||"",source:"Добавлено вручную",category:classify(parts[0]+" "+(parts[2]||"")),createdAt:Date.now()};
     await saveOrder(env,order);
     await tg(env,"sendMessage",{chat_id:chatId,text:"Заказ добавлен в ленту."});
     return;
@@ -91,7 +106,7 @@ async function scanFeeds(env) {
         if (!KEYWORDS.some(k=>haystack.includes(k))) continue;
         const id = await hash(item.link || item.title);
         if (await env.RADAR_KV.get("seen:"+id)) continue;
-        const order = {id,title:item.title,url:item.link,description:strip(item.description).slice(0,500),source:new URL(feedUrl).hostname,createdAt:Date.now()};
+        const description = strip(item.description).slice(0,500);\n        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title+" "+description),createdAt:Date.now()};
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN) {

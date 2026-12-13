@@ -275,7 +275,7 @@ async function scanFeeds(env) {
   }
 
   // Public Telegram channel previews; configure usernames in TELEGRAM_CHANNELS.
-  const channels = (env.TELEGRAM_CHANNELS || "").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean);
+  const channels = (env.TELEGRAM_CHANNELS || "freelancetg_dev,freelancetg_web,ad_unions").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean);
   for (const username of channels) {
     try {
       const response = await fetch("https://t.me/s/"+encodeURIComponent(username), {

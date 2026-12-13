@@ -119,6 +119,15 @@ async function handleUpdate(update, env) {
       const page = Math.max(1, Number.parseInt(valueRaw || "1", 10) || 1);
       await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
       await sendTopOrders(env, chatId, page, callback.message.message_id);
+    } else if (kind === "threshold" && chatId) {
+      if (env.ADMIN_CHAT_ID && chatId !== String(env.ADMIN_CHAT_ID)) { await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Только для администратора."}); return; }
+      const next = Math.max(50,Math.min(95,Number.parseInt(valueRaw,10)||75));
+      await env.RADAR_KV.put("settings:alert_threshold",String(next));
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Порог уведомлений: "+next});
+      await sendSettings(env,chatId,callback.message.message_id);
+    } else if (kind === "settings" && chatId) {
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id});
+      await sendSettings(env,chatId,callback.message.message_id);
     }
     return;
   }
@@ -144,7 +153,7 @@ async function handleUpdate(update, env) {
     }
     await sendSources(env,chatId);return;
   }
-  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","❓ Помощь":"/help"};
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
@@ -154,6 +163,8 @@ async function handleUpdate(update, env) {
     return;
   }
   if (command === "/sources" && isAdmin) { await sendSources(env,chatId); return; }
+  if (command === "/stats" && isAdmin) { await sendStats(env,chatId); return; }
+  if (command === "/settings" && isAdmin) { await sendSettings(env,chatId); return; }
   if (command === "/favorites" || command === "/fav") { await sendFavorites(env, chatId, 1); return; }
   if (command === "/top") { await sendTopOrders(env, chatId, 1); return; }
 
@@ -375,14 +386,16 @@ async function scanFeeds(env){
       for (const item of items) {
         const description = strip(item.description).slice(0,500);
         if (!isRelevantOrder(item.title, description, item.link)) continue;
+        if (isLowQualityOrder(item.title,description)) { await incrementStat(env,"rejected"); continue; }
         const id = await hash(item.link || item.title);
         if (await isDuplicateOrder(env,item.title,description,id)) continue;
         const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
         await markOrderSeen(env,item.title,description,id);
+        await recordOrderStats(env,order);
         const score = scoreOrder(order);
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= 75) {
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= await getAlertThreshold(env)) {
           const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Оценка: <b>"+score+"/100</b>\n"+
             "Бот отобрал заявку как приоритетную.\n\n"+
@@ -415,6 +428,7 @@ async function scanFeeds(env){
       for (const item of posts) {
         const description = strip(item.description).slice(0,500);
         if (!isRelevantOrder(item.title,description,item.link)) continue;
+        if (isLowQualityOrder(item.title,description)) { await incrementStat(env,"rejected"); continue; }
         const id = await hash(item.link || item.title);
         if (await isDuplicateOrder(env,item.title,description,id)) continue;
         const order = {
@@ -424,8 +438,9 @@ async function scanFeeds(env){
         };
         await saveOrder(env,order);
         await markOrderSeen(env,item.title,description,id);
+        await recordOrderStats(env,order);
         const score=scoreOrder(order);
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=75) {
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=await getAlertThreshold(env)) {
           const alertText="🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Источник: <b>Telegram @"+escapeHtml(username)+"</b>\n"+
             "Оценка: <b>"+score+"/100</b>\n\n"+formatOrder(order);
@@ -624,8 +639,15 @@ function generatePitch(order={}) {
 }
 
 function mainKeyboard() {
-  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"🧩 Источники"},{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
+  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"🧩 Источники"},{text:"📊 Статистика"}],[{text:"⚙️ Настройки"},{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
 }
+
+async function incrementStat(env,key,amount=1){const storageKey="stats:"+key;const current=Number(await env.RADAR_KV.get(storageKey)||0);await env.RADAR_KV.put(storageKey,String(current+amount));}
+async function recordOrderStats(env,order){await incrementStat(env,"total");await incrementStat(env,"source:"+encodeURIComponent(order.source||"unknown"));await incrementStat(env,"category:"+classify(order.title,order.description));}
+async function getAlertThreshold(env){const value=Number(await env.RADAR_KV.get("settings:alert_threshold"));return Number.isFinite(value)&&value>=50&&value<=95?value:75;}
+function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return /(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
+async function sendStats(env,chatId){const total=Number(await env.RADAR_KV.get("stats:total")||0),rejected=Number(await env.RADAR_KV.get("stats:rejected")||0);const [sites,bots,auto]=await Promise.all(["sites","bots","auto"].map(k=>env.RADAR_KV.get("stats:category:"+k)));const listed=await env.RADAR_KV.list({prefix:"stats:source:",limit:50});const sources=[];for(const item of listed.keys){const name=decodeURIComponent(item.name.slice("stats:source:".length));sources.push({name,count:Number(await env.RADAR_KV.get(item.name)||0)});}sources.sort((a,b)=>b.count-a.count);const lines=["📊 СТАТИСТИКА РАДАРА","","📥 Всего добавлено: "+total,"🌐 Сайты: "+Number(sites||0),"🤖 Боты: "+Number(bots||0),"⚙️ Автоматизация: "+Number(auto||0),"🚫 Отфильтровано сомнительных/бесплатных: "+rejected,"","📡 По источникам:"];if(sources.length)for(const x of sources.slice(0,10))lines.push("• "+x.name+": "+x.count);else lines.push("Пока нет накопленной статистики.");await tg(env,"sendMessage",{chat_id:chatId,text:lines.join("\n"),reply_markup:mainKeyboard()});}
+async function sendSettings(env,chatId,editMessageId=null){const threshold=await getAlertThreshold(env);const keyboard=[[50,60,65,70,75],[80,85,90,95]].map(row=>row.map(n=>({text:(n===threshold?"✅ ":"")+n,callback_data:"threshold|"+n})));const payload={chat_id:chatId,text:"⚙️ НАСТРОЙКИ\n\nПорог уведомлений: "+threshold+"/100\n\nБот присылает отдельное уведомление только о заказах с оценкой не ниже выбранного значения. Менее перспективные заказы остаются в ленте.\n\nСомнительные и явно бесплатные задания отсекаются.",reply_markup:{inline_keyboard:keyboard}};if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}else await tg(env,"sendMessage",payload);}
 
 async function tg(env,method,payload) {
   if(!env.BOT_TOKEN) return {ok:false,description:"BOT_TOKEN is missing"};

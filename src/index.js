@@ -56,42 +56,57 @@ async function handleUpdate(update, env) {
   const chatId = String(msg.chat.id);
   const text = msg.text.trim();
   const isAdmin = !env.ADMIN_CHAT_ID || chatId === String(env.ADMIN_CHAT_ID);
+  const [commandRaw, ...args] = text.split(/\\s+/);
+  const command = (commandRaw || "").split("@")[0].toLowerCase();
 
-  if (text === "/start") {
+  if (command === "/start") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "Привет! Я Freelance Radar 31.\n\nЯ собираю заявки на сайты, Telegram-ботов и автоматизацию.\n\nКоманды:\n/feed — последние найденные заказы\n/help — помощь\n\nТвой Telegram ID: " + chatId +
-      (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра.")});
+      "Привет! Я Freelance Radar 31.\\n\\nСобираю проекты на сайты, Telegram-ботов и автоматизацию.\\n\\n/feed — все заказы\\n/sites — сайты\\n/bots — боты\\n/auto — автоматизация\\n/help — помощь" +
+      (isAdmin ? "\\n\\nДоступ администратора активен." : "\\n\\nРежим просмотра.")});
     return;
   }
-  if (text === "/help") {
-    await tg(env,"sendMessage",{chat_id:chatId,text:"/feed — все заказы\n/sites — сайты\n/bots — Telegram-боты\n/auto — автоматизация и скрипты\n/add — добавить заказ вручную\n/start — перезапуск"});
+  if (command === "/help") {
+    await tg(env,"sendMessage",{chat_id:chatId,text:
+      "КОМАНДЫ\\n\\n/feed [страница] — все заказы\\n/sites [страница] — сайты\\n/bots [страница] — Telegram-боты\\n/auto [страница] — автоматизация и скрипты\\n/add Название | URL | описание — добавить заказ (админ)\\n\\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка."});
     return;
   }
+
   const feedCommands = {"/feed":null,"/sites":"sites","/bots":"bots","/auto":"auto"};
-  if (Object.prototype.hasOwnProperty.call(feedCommands,text)) {
-    const category = feedCommands[text];
-    const orders = (await getRecent(env,50)).filter(o=>!category || (o.category || classify(o.title+" "+o.description))===category).slice(0,10);
+  if (Object.prototype.hasOwnProperty.call(feedCommands,command)) {
+    const category = feedCommands[command];
+    const page = Math.max(1,Math.min(100,Number.parseInt(args[0] || "1",10) || 1));
+    const all = (await getRecent(env,100)).filter(o=>!category || classify(o.title,o.description)===category);
+    const pageSize = 10;
+    const pages = Math.max(1,Math.ceil(all.length/pageSize));
+    const orders = all.slice((page-1)*pageSize,page*pageSize);
+    const title = category ? CATEGORY_LABELS[category] : "📥 ВСЕ ЗАКАЗЫ";
     if (!orders.length) {
-      await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет заказов в этой категории. Новые заявки проверяются каждые 15 минут."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:all.length ? "На этой странице заказов нет. Всего страниц: "+pages : "Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут."});
       return;
     }
-    await tg(env,"sendMessage",{chat_id:chatId,text:orders.map((o,i)=>formatOrder(o,i+1)).join("\n\n").slice(0,3900),disable_web_page_preview:true});
+    await tg(env,"sendMessage",{chat_id:chatId,text:title+"\\nНайдено: "+all.length+" · Страница "+page+" из "+pages});
+    for (let i=0;i<orders.length;i++) {
+      await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(page-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true});
+    }
+    if (pages>1) {
+      await tg(env,"sendMessage",{chat_id:chatId,text:"Страницы: "+(page>1?"/"+command.slice(1)+" "+(page-1)+" · ":"")+"текущая "+page+(page<pages?" · /"+command.slice(1)+" "+(page+1):"")});
+    }
     return;
   }
-  if (text.startsWith("/add ") && isAdmin) {
-    const raw = text.slice(5).trim();
+
+  if (command === "/add" && isAdmin) {
+    const raw = text.slice(commandRaw.length).trim();
     const parts = raw.split("|").map(x=>x.trim());
-    if (parts.length < 2) {
+    if (parts.length < 2 || !/^https?:\\/\\//i.test(parts[1])) {
       await tg(env,"sendMessage",{chat_id:chatId,text:"Формат: /add Название заказа | https://ссылка | описание"});
       return;
     }
-    const order = {id:crypto.randomUUID(),title:parts[0],url:parts[1],description:parts[2]||"",source:"Добавлено вручную",category:classify(parts[0]+" "+(parts[2]||"")),createdAt:Date.now()};
+    const order = {id:crypto.randomUUID(),title:parts[0],url:parts[1],description:parts[2]||"",source:"Добавлено вручную",category:classify(parts[0],parts[2]||""),createdAt:Date.now()};
     await saveOrder(env,order);
-    await tg(env,"sendMessage",{chat_id:chatId,text:"Заказ добавлен в ленту."});
+    await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Заказ добавлен в ленту. ID: "+order.id.slice(0,12)});
     return;
   }
 }
-
 async function scanFeeds(env) {
   if (!env.RADAR_KV || !env.RSS_FEEDS) return;
   const feeds = env.RSS_FEEDS.split(/\s*,\s*/).filter(Boolean);
@@ -107,7 +122,7 @@ async function scanFeeds(env) {
         const id = await hash(item.link || item.title);
         if (await env.RADAR_KV.get("seen:"+id)) continue;
         const description = strip(item.description).slice(0,500);
-        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title+" "+description),createdAt:Date.now()};
+        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN) {
@@ -155,17 +170,39 @@ async function getRecent(env,limit) {
   }
   return orders.sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
 }
-function classify(value) {
-  const text = strip(value).toLowerCase();
-  for (const category of ["sites","bots","auto"]) {
-    if (CATEGORY_KEYWORDS[category].some(keyword=>text.includes(keyword))) return category;
+function classify(title="",description="") {
+  const titleText = strip(title).toLowerCase();
+  const descriptionText = strip(description).toLowerCase();
+  const scores = {sites:0,bots:0,auto:0};
+  for (const category of Object.keys(CATEGORY_KEYWORDS)) {
+    for (const keyword of CATEGORY_KEYWORDS[category]) {
+      if (titleText.includes(keyword)) scores[category] += keyword.length>8 ? 4 : 2;
+      if (descriptionText.includes(keyword)) scores[category] += keyword.length>8 ? 1.5 : 1;
+    }
   }
-  return "other";
+  const ranked = Object.entries(scores).sort((a,b)=>b[1]-a[1]);
+  return ranked[0][1] > 0 ? ranked[0][0] : "other";
+}
+function escapeHtml(value="") {
+  return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 function formatOrder(o,n) {
-  const category = o.category || classify(o.title+" "+o.description);
-  return (n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"\\n💼 "+o.title+"\\n"+(o.description ? o.description+"\\n" : "")+"Источник: "+(o.source||"Не указан")+"\\n"+(o.url||"");
+  const category = classify(o.title,o.description);
+  const safeTitle = escapeHtml(o.title || "Заказ без названия");
+  const safeDescription = escapeHtml(o.description || "Описание не предоставлено.");
+  const safeSource = escapeHtml(o.source || "Не указан");
+  const safeId = escapeHtml(o.id || "нет");
+  const link = /^https?:\\/\\//i.test(o.url || "") ? '<a href="'+escapeHtml(o.url)+'">Открыть заказ ↗</a>' : "Ссылка не указана";
+  const date = o.createdAt ? new Date(o.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}) : "не указана";
+  return "<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\\n\\n"+
+    "📌 <b>"+safeTitle+"</b>\\n\\n"+
+    "📝 <b>Описание</b>\\n"+safeDescription+"\\n\\n"+
+    "🌍 <b>Источник:</b> "+safeSource+"\\n"+
+    "🆔 <b>ID:</b> <code>"+safeId+"</code>\\n"+
+    "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\\n\\n"+
+    "🔗 "+link;
 }
+
 async function tg(env,method,payload) {
   if(!env.BOT_TOKEN) return {ok:false,description:"BOT_TOKEN is missing"};
   const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});

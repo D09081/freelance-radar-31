@@ -208,7 +208,7 @@ async function handleDashboardApi(request,env){
   const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
-  let crmCount=0,received=0,expenses=0,dealAmount=0;
+  let crmCount=0,received=0,expenses=0,dealAmount=0,balance=0,expectedProfit=0;
   for(const item of listed.keys){
     const raw=await env.RADAR_KV.get(item.name);
     if(!raw)continue;
@@ -222,7 +222,7 @@ async function handleDashboardApi(request,env){
     const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
     const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
     let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
-    received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);
+    received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);balance+=Math.max(0,Number(finance.amount||0)-Number(finance.received||0));expectedProfit+=Number(finance.amount||0)-Number(finance.expenses||0);
     const category=classify(order.title||"",order.description||"");
     orders.push({
       id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
@@ -251,7 +251,7 @@ async function handleDashboardApi(request,env){
   const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
   return json({ok:true,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
-    totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,profit:received-expenses,
+    totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
   },stages,orders:orders.slice(0,500),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});
 }

@@ -94,12 +94,11 @@ async function sendDailyReport(env,date=null,once=false,chatId=null){
   if(!total)lines.push("","Сегодня новых подходящих заявок не поступало.");
   const target=chatId||env.ADMIN_CHAT_ID;
   if(!target||!env.BOT_TOKEN)return false;
-  if(once){
-    const sentKey="daily:report_sent:"+reportDate;
-    if(await env.RADAR_KV.get(sentKey))return false;
-    await env.RADAR_KV.put(sentKey,"1",{expirationTtl:60*60*24*10});
-  }
-  await tg(env,"sendMessage",{chat_id:target,text:lines.join("\n"),reply_markup:mainKeyboard()});
+  const sentKey="daily:report_sent:"+reportDate;
+  if(once&&await env.RADAR_KV.get(sentKey))return false;
+  const result=await tg(env,"sendMessage",{chat_id:target,text:lines.join("\n"),reply_markup:mainKeyboard()});
+  if(!result?.ok)return false;
+  if(once)await env.RADAR_KV.put(sentKey,"1",{expirationTtl:60*60*24*10});
   return true;
 }
 

@@ -314,15 +314,17 @@ function formatTopOrder(order,n) {
 function getScoreReasons(order={}) {
   const text=(strip(order.title||"")+" "+strip(order.description||"")).toLowerCase();
   const reasons=[];
-  if(classify(order.title,order.description)!=="other")reasons.push("Подходит под ваши услуги");
-  if(/нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание/i.test(text))reasons.push("Есть явный запрос на выполнение работы");
-  if(/₽|руб\.?|рублей|р\.|бюджет|оплата|стоимость|\$|€/i.test(text))reasons.push("Упоминается бюджет или оплата");
-  if(/до\s+\d+\s*(дн|дней|недел|месяц)|срок|дедлайн|к\s+\d{1,2}[./-]\d{1,2}/i.test(text))reasons.push("Есть ориентир по срокам");
-  const detailTerms=["личный кабинет","админ-панель","оплата","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","техническое задание","функционал"];
-  const count=detailTerms.filter(term=>text.includes(term)).length;
-  if(count>=2)reasons.push("Описаны детали и функции проекта");
-  if(strip(order.description||"").split(/\s+/).filter(Boolean).length>=25)reasons.push("Достаточно подробное описание");
-  if(!reasons.length)reasons.push("Совпадает с тематикой сайтов, ботов или автоматизации");
+  const budget=extractBudget(text);
+  if(classify(order.title,order.description)!=="other")reasons.push("Задача подходит под ваши услуги");
+  if(/нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание/i.test(text))reasons.push("Заказчик прямо ищет исполнителя");
+  if(budget.hasAmount)reasons.push("Указан бюджет: примерно "+Math.round(budget.amount).toLocaleString("ru-RU")+" ₽");
+  else if(/бюджет|оплата|стоимость|оплачу|оплатим|вознаграждение|₽|руб\.?|рублей|\$|€/i.test(text))reasons.push("Упоминается оплата или бюджет");
+  if(/срок|дедлайн|до\s+\d+\s*(дн|дней|недел|месяц)|к\s+\d{1,2}[./-]\d{1,2}/i.test(text))reasons.push("Обозначены сроки выполнения");
+  const detailTerms=["личный кабинет","админ-панель","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","функционал","уведомления","авторизация","каталог","корзина","парсинг"];
+  if(detailTerms.filter(term=>text.includes(term)).length>=2)reasons.push("Есть конкретные требования и функции");
+  if(strip(order.description||"").split(/\s+/).filter(Boolean).length>=30)reasons.push("Подробно описана задача");
+  if(/бесплатно|за отзыв|без оплаты|тестовое задание|без бюджета|нет бюджета|за процент|бартер/i.test(text))reasons.push("⚠️ Есть риск неоплачиваемой работы");
+  if(!reasons.length)reasons.push("Есть совпадение по тематике проекта");
   return reasons.slice(0,5);
 }
 
@@ -559,25 +561,56 @@ function isRelevantOrder(title="", description="", link="") {
 }
 
 function scoreOrder(order={}) {
-  const title = strip(order.title || "").toLowerCase();
-  const description = strip(order.description || "").toLowerCase();
-  const text = title+" "+description;
-  let score = 20;
-  const category = classify(title,description);
-  if (category !== "other") score += 15;
-  if (/(нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание)/i.test(text)) score += 15;
-  if (/(₽|руб\.?|рублей|р\.|бюджет|оплата|стоимость|\$|€)/i.test(text)) score += 15;
-  if (/(до\s+\d+\s*(дн|дней|недел|месяц)|срок|дедлайн|к\s+\d{1,2}[./-]\d{1,2})/i.test(text)) score += 8;
-  const words = description.split(/\s+/).filter(Boolean).length;
-  if (words >= 35) score += 12;
-  else if (words >= 15) score += 7;
-  else if (words < 5) score -= 8;
-  const detailTerms = ["личный кабинет","админ-панель","оплата","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","срок","техническое задание","функционал"];
-  score += Math.min(12,detailTerms.filter(term=>text.includes(term)).length*2);
-  if (/(срочно|сегодня|как можно быстрее)/i.test(text)) score += 3;
-  if (/(бесплатно|за отзыв|без оплаты|тестовое задание)/i.test(text)) score -= 18;
-  if (/(обучение|курс|вакансия|резюме|зарплата|стажировка)/i.test(title)) score -= 35;
+  const title=strip(order.title||"").toLowerCase();
+  const description=strip(order.description||"").toLowerCase();
+  const text=title+" "+description;
+  let score=15;
+  const category=classify(title,description);
+  if(category!=="other")score+=15;
+
+  const intent=/(нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание|ищу специалиста)/i.test(text);
+  if(intent)score+=20;
+
+  const budget=extractBudget(text);
+  if(budget.hasAmount)score+=budget.amount>=10000?20:budget.amount>=3000?14:8;
+  else if(/бюджет|оплата|стоимость|оплачу|оплатим|платно|вознаграждение|₽|руб\.?|рублей|\$|€/i.test(text))score+=7;
+
+  if(/срок|дедлайн|до\s+\d+\s*(дн|дней|недел|месяц)|к\s+\d{1,2}[./-]\d{1,2}|в течение\s+\d+/i.test(text))score+=8;
+  const words=description.split(/\s+/).filter(Boolean).length;
+  if(words>=60)score+=14;
+  else if(words>=30)score+=10;
+  else if(words>=15)score+=5;
+  else if(words<5)score-=8;
+
+  const detailTerms=["личный кабинет","админ-панель","оплата","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","техническое задание","функционал","личный кабинет","уведомления","авторизация","каталог","корзина","парсинг","таблица"];
+  const detailCount=detailTerms.filter(term=>text.includes(term)).length;
+  score+=Math.min(14,detailCount*2);
+
+  if(/срочно|сегодня|как можно быстрее/i.test(text))score+=2;
+  if(/готов(а|ы)?\s+оплатить|оплата\s+по\s+факту|предоплата|аванс/i.test(text))score+=4;
+  if(/бесплатно|за отзыв|без оплаты|тестовое задание|без бюджета|нет бюджета/i.test(text))score-=35;
+  if(/за процент|процент от продаж|доля в проекте|бартер|в обмен на|партнерство без оплаты/i.test(text))score-=22;
+  if(/обучение|курс|вакансия|резюме|зарплата|стажировка/i.test(title))score-=35;
+  if(/внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|переведите деньги для начала/i.test(text))score-=40;
   return Math.max(0,Math.min(100,Math.round(score)));
+}
+
+function extractBudget(text="") {
+  const normalized=String(text).toLowerCase().replace(/\u00a0/g," ");
+  const patterns=[
+    /(?:бюджет|оплата|стоимость|цена|гонорар|заплачу|оплачу|до|от)\s*[:=]?\s*(\d[\d\s]*(?:[.,]\d+)?)\s*(тыс\.?|тысяч[аи]?|к\b)?\s*(?:₽|руб\.?|рублей|р\.)?/i,
+    /(\d[\d\s]*(?:[.,]\d+)?)\s*(тыс\.?|тысяч[аи]?|к\b)\s*(?:₽|руб\.?|рублей|р\.)?/i,
+    /(\d[\d\s]*(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей|р\.)/i
+  ];
+  for(const pattern of patterns){
+    const match=normalized.match(pattern);
+    if(!match)continue;
+    let amount=Number(String(match[1]).replace(/\s/g,"").replace(",","."));
+    if(!Number.isFinite(amount))continue;
+    if(match[2])amount*=1000;
+    return {hasAmount:true,amount};
+  }
+  return {hasAmount:false,amount:0};
 }
 
 function classify(title="",description="") {

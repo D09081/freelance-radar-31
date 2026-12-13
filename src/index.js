@@ -72,11 +72,12 @@ async function runScheduledTasks(env,event){
 }
 async function sendDailyReport(env,date=null,once=false,chatId=null){
   const reportDate=date||moscowDateParts().date;
-  const key="daily:"+reportDate+":";
+  const key="stats:daily:"+reportDate+":";
   const total=Number(await env.RADAR_KV.get(key+"total")||0);
   const high=Number(await env.RADAR_KV.get(key+"high")||0);
   const promising=Number(await env.RADAR_KV.get(key+"promising")||0);
   const favorites=Number(await env.RADAR_KV.get(key+"favorites")||0);
+  const crm=await Promise.all(["sent","replied","discussion","closed"].map(async status=>[status,Number(await env.RADAR_KV.get(key+"status:"+status)||0)]));
   const categories=await Promise.all(["sites","bots","auto","other"].map(async name=>[name,Number(await env.RADAR_KV.get(key+"category:"+name)||0)]));
   const listed=await env.RADAR_KV.list({prefix:key+"source:",limit:100});
   const sources=[];
@@ -88,6 +89,9 @@ async function sendDailyReport(env,date=null,once=false,chatId=null){
   const lines=["📅 ЕЖЕДНЕВНЫЙ ОТЧЁТ · "+reportDate,"","📥 Новых заказов: "+total,"🔥 Высокий приоритет (75+): "+high,"⭐ Перспективных (65+): "+promising,"⭐ Добавлено в избранное: "+favorites,"","📂 ПО КАТЕГОРИЯМ"];
   const labels={sites:"🌐 Сайты",bots:"🤖 Боты",auto:"⚙️ Автоматизация",other:"💼 Другое"};
   for(const [name,count] of categories)lines.push(labels[name]+": "+count);
+  lines.push("","📌 CRM ЗА ДЕНЬ");
+  const crmLabels={sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"✅ Закрыто"};
+  for(const [status,count] of crm)lines.push(crmLabels[status]+": "+count);
   lines.push("","🌍 ИСТОЧНИКИ ЗА ДЕНЬ");
   if(sources.length)for(const item of sources.slice(0,8))lines.push("• "+item.name+": "+item.count);
   else lines.push("Новых заявок от источников пока нет.");
@@ -148,7 +152,12 @@ async function handleUpdate(update, env) {
       } else if(!allowed.includes(valueRaw)) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Неизвестный статус."});
       else {
         const labels={new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",closed:"Закрыт"};
-        await env.RADAR_KV.put("status:"+chatId+":"+order.id,valueRaw,{expirationTtl:60*60*24*180});
+        const statusKey="status:"+chatId+":"+order.id;
+        const previousStatus=await env.RADAR_KV.get(statusKey);
+        await env.RADAR_KV.put(statusKey,valueRaw,{expirationTtl:60*60*24*180});
+        if(previousStatus!==valueRaw&&["sent","replied","discussion","closed"].includes(valueRaw)){
+          await incrementStat(env,"daily:"+moscowDateParts().date+":status:"+valueRaw);
+        }
         await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Статус изменён: "+labels[valueRaw]});
         if(callback.message?.chat?.id) await sendPipeline(env,chatId);
       }

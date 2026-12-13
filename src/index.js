@@ -237,8 +237,8 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
 }
 
 async function scanFeeds(env) {
-  if (!env.RADAR_KV || !env.RSS_FEEDS) return;
-  const feeds = env.RSS_FEEDS.split(/\s*,\s*/).filter(Boolean);
+  if (!env.RADAR_KV) return;
+  const feeds = (env.RSS_FEEDS || "").split(/\s*,\s*/).filter(Boolean);
   for (const feedUrl of feeds) {
     try {
       const response = await fetch(feedUrl,{headers:{"user-agent":"FreelanceRadar31/1.0"}});
@@ -273,6 +273,59 @@ async function scanFeeds(env) {
       console.log("Feed error",feedUrl,String(e));
     }
   }
+
+  // Public Telegram channel previews; configure usernames in TELEGRAM_CHANNELS.
+  const channels = (env.TELEGRAM_CHANNELS || "").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean);
+  for (const username of channels) {
+    try {
+      const response = await fetch("https://t.me/s/"+encodeURIComponent(username), {
+        headers: {"user-agent":"Mozilla/5.0 (compatible; FreelanceRadar31/1.0)"}
+      });
+      if (!response.ok) continue;
+      const html = await response.text();
+      const posts = parseTelegramChannel(html,username).slice(0,MAX_FEED_ITEMS);
+      for (const item of posts) {
+        const description = strip(item.description).slice(0,500);
+        if (!isRelevantOrder(item.title,description,item.link)) continue;
+        const id = await hash(item.link || item.title);
+        if (await env.RADAR_KV.get("seen:"+id)) continue;
+        const order = {
+          id,title:item.title,url:item.link,description,
+          source:"Telegram @"+username,
+          category:classify(item.title,description),createdAt:Date.now()
+        };
+        await saveOrder(env,order);
+        await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
+        const score=scoreOrder(order);
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=75) {
+          const alertText="🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
+            "Источник: <b>Telegram @"+escapeHtml(username)+"</b>\n"+
+            "Оценка: <b>"+score+"/100</b>\n\n"+formatOrder(order);
+          await tg(env,"sendMessage",{
+            chat_id:env.ADMIN_CHAT_ID,text:alertText,parse_mode:"HTML",
+            disable_web_page_preview:true,reply_markup:mainKeyboard()
+          });
+        }
+      }
+    } catch(e) {
+      console.log("Telegram channel error",username,String(e));
+    }
+  }
+}
+
+function parseTelegramChannel(html,username) {
+  const blocks=html.match(/<div class="tgme_widget_message_wrap[\\s\\S]*?(?=<div class="tgme_widget_message_wrap|$)/gi)||[];
+  const result=[];
+  for(const block of blocks) {
+    const post=(block.match(/data-post=["']([^"']+)["']/i)||[])[1];
+    const body=(block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/i)||[])[1];
+    if(!post||!body) continue;
+    const message=strip(body).replace(/\\s+/g," ").trim();
+    if(!message) continue;
+    const title=(message.split(/(?<=[.!?])\\s+|\\n/)[0]||message).slice(0,160);
+    result.push({title,description:message,link:"https://t.me/"+post});
+  }
+  return result;
 }
 
 function parseRss(xml) {

@@ -59,7 +59,7 @@ async function handleUpdate(update, env) {
       const category = categoryRaw === "all" ? null : categoryRaw;
       const page = Math.max(1, Number.parseInt(pageRaw || "1", 10) || 1);
       await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
-      await sendFeed(env, chatId, category, page);
+      await sendFeed(env, chatId, category, page, callback.message.message_id);
     }
     return;
   }
@@ -105,7 +105,7 @@ async function handleUpdate(update, env) {
     return;
   }
 }
-async function sendFeed(env, chatId, category, page) {
+async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const all = (await getRecent(env,100)).filter(o=>!category || classify(o.title,o.description)===category);
   const pageSize = 10;
   const pages = Math.max(1,Math.ceil(all.length/pageSize));
@@ -120,13 +120,18 @@ async function sendFeed(env, chatId, category, page) {
     if (safePage < pages) row.push({text:"Вперёд ➡️",callback_data:"page|"+(category||"all")+"|"+(safePage+1)});
     pageKeyboard.push(row);
   }
-  if (!orders.length) {
-    await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут.",reply_markup:mainKeyboard()});
-    return;
+  const headerText = orders.length
+    ? title+"\nНайдено: "+all.length+" · Страница "+safePage+" из "+pages
+    : title+"\nПока нет подходящих заказов. Проверка источников выполняется каждые 15 минут.";
+  const headerPayload = {chat_id:chatId,text:headerText,reply_markup:pageKeyboard.length?{inline_keyboard:pageKeyboard}:mainKeyboard()};
+  if (editMessageId) {
+    headerPayload.message_id = editMessageId;
+    await tg(env,"editMessageText",headerPayload);
+  } else {
+    await tg(env,"sendMessage",headerPayload);
   }
-  await tg(env,"sendMessage",{chat_id:chatId,text:title+"\nНайдено: "+all.length+" · Страница "+safePage+" из "+pages,reply_markup:pageKeyboard.length?{inline_keyboard:pageKeyboard}:mainKeyboard()});
   for (let i=0;i<orders.length;i++) {
-    await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:mainKeyboard()});
+    await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true});
   }
 }
 

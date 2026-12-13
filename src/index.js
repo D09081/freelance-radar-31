@@ -97,8 +97,23 @@ async function handleDashboardApi(request,env){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
+    if(action==="pitch_templates_save"){
+      if(!Array.isArray(body.templates)||body.templates.length>50)return json({ok:false,error:"Можно сохранить не более 50 шаблонов."},400);
+      const templates=[],seen=new Set();
+      for(const item of body.templates){
+        if(!item||typeof item!=="object")continue;
+        const id=String(item.id||crypto.randomUUID()).slice(0,64);
+        const title=String(item.title||"").trim().slice(0,80);
+        const category=["sites","bots","auto","other","all"].includes(item.category)?item.category:"all";
+        const content=String(item.content||"").trim().slice(0,5000);
+        if(!title||!content||seen.has(id))continue;
+        seen.add(id);templates.push({id,title,category,content,updatedAt:Date.now()});
+      }
+      await env.RADAR_KV.put("pitchtemplates:"+chatId,JSON.stringify(templates));
+      return json({ok:true,templates});
+    }
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -118,7 +133,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -342,10 +357,11 @@ async function handleDashboardApi(request,env){
   sourceQuality.sort((a,b)=>b.rate-a.rate||b.count-a.count);
   const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
+  let pitchTemplates=[];try{const rawTemplates=await env.RADAR_KV.get("pitchtemplates:"+chatId);pitchTemplates=rawTemplates?JSON.parse(rawTemplates):[];if(!Array.isArray(pitchTemplates))pitchTemplates=[];}catch{pitchTemplates=[];}
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),pitchTemplates,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

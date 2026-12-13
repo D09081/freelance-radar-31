@@ -133,7 +133,7 @@ async function handleDashboardApi(request,env){
     const profileKey=id?"client:"+chatId+":"+id:"";
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
-    const action=String(body.action||"");
+
     if(["status","profile","finance","payment_add","payment_edit","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");

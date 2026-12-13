@@ -380,7 +380,10 @@ function parseTelegramChannel(html,username) {
   const result=[];
   for(const block of blocks) {
     const post=(block.match(/data-post=["']([^"']+)["']/i)||[])[1];
-    const body=(block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/i)||[])[1];
+    const bodyStart=block.indexOf('<div class="tgme_widget_message_text');
+    const bodyTagEnd=bodyStart>=0?block.indexOf(">",bodyStart):-1;
+    const bodyEnd=bodyTagEnd>=0?block.indexOf("</div>",bodyTagEnd):-1;
+    const body=bodyEnd>=0?block.slice(bodyTagEnd+1,bodyEnd):"";
     if(!post||!body) continue;
     const message=strip(body).replace(/\s+/g," ").trim();
     if(!message) continue;

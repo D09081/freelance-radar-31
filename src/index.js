@@ -179,7 +179,6 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const orders = all.slice((safePage-1)*pageSize,safePage*pageSize);
   const title = category ? CATEGORY_LABELS[category] : "📥 ВСЕ ЗАКАЗЫ";
   const pageKeyboard = [];
-  for (const order of orders) pageKeyboard.push([{text:"⭐ В избранное · "+String(order.title||"Заказ").slice(0,24),callback_data:"fav|"+String(order.id).slice(0,56)}]);
   if (pages > 1) {
     const row = [];
     if (safePage > 1) row.push({text:"⬅️ Назад",callback_data:"page|"+(category||"all")+"|"+(safePage-1)});

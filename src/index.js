@@ -232,21 +232,87 @@ async function sendTopOrders(env, chatId, page, editMessageId = null) {
   const pages=Math.max(1,Math.ceil(all.length/pageSize));
   const safePage=Math.min(page,pages);
   const orders=all.slice((safePage-1)*pageSize,safePage*pageSize);
-  const keyboard=orders.map(order=>[{text:"⭐ В избранное · "+String(order.title||"Заказ").slice(0,24),callback_data:"fav|"+String(order.id).slice(0,56)}]);
+  const pageKeyboard=[];
   if(pages>1){
     const row=[];
-    if(safePage>1) row.push({text:"⬅️ Назад",callback_data:"top|"+(safePage-1)});
+    if(safePage>1)row.push({text:"⬅️ Назад",callback_data:"top|"+(safePage-1)});
     row.push({text:safePage+" / "+pages,callback_data:"top|"+safePage});
-    if(safePage<pages) row.push({text:"Вперёд ➡️",callback_data:"top|"+(safePage+1)});
-    keyboard.push(row);
+    if(safePage<pages)row.push({text:"Вперёд ➡️",callback_data:"top|"+(safePage+1)});
+    pageKeyboard.push(row);
   }
-  const header="🔥 ТОП-ЗАКАЗЫ\nОтобрано: "+all.length+" · Страница "+safePage+" из "+pages;
-  const body=orders.length
-    ? orders.map((order,i)=>"🔥 <b>Оценка: "+order.score+"/100</b>\n"+formatOrder(order,(safePage-1)*pageSize+i+1)).join("\n\n━━━━━━━━━━━━━━\n\n")
-    : "Пока нет заявок с высокой оценкой. Новые проекты проверяются каждые 15 минут.";
-  const payload={chat_id:chatId,text:header+"\n\n"+body,parse_mode:"HTML",disable_web_page_preview:true,reply_markup:keyboard.length?{inline_keyboard:keyboard}:mainKeyboard()};
-  if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}
-  else await tg(env,"sendMessage",payload);
+  const header="🔥 ТОП-ЗАКАЗЫ\nОтобрано: "+all.length+" · Страница "+safePage+" из "+pages+"\nСортировка по перспективности · оценка алгоритма, не гарантия заказа.";
+  const payload={chat_id:chatId,text:header,disable_web_page_preview:true};
+  let headerId=editMessageId;
+  if(editMessageId){
+    payload.message_id=editMessageId;
+    payload.reply_markup=pageKeyboard.length?{inline_keyboard:pageKeyboard}:{inline_keyboard:[]};
+    await tg(env,"editMessageText",payload);
+    const oldCards=await env.RADAR_KV.get("topcards:"+chatId+":"+editMessageId);
+    if(oldCards)for(const mid of JSON.parse(oldCards))await tg(env,"deleteMessage",{chat_id:chatId,message_id:mid});
+  }else{
+    if(pageKeyboard.length)payload.reply_markup={inline_keyboard:pageKeyboard};
+    const sent=await tg(env,"sendMessage",payload);
+    headerId=sent.result?.message_id;
+  }
+  const ids=[];
+  if(orders.length){
+    for(let i=0;i<orders.length;i++){
+      const order=orders[i];
+      const sent=await tg(env,"sendMessage",{
+        chat_id:chatId,
+        text:formatTopOrder(order,(safePage-1)*pageSize+i+1),
+        parse_mode:"HTML",
+        disable_web_page_preview:true,
+        reply_markup:{inline_keyboard:[[
+          {text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},
+          {text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}
+        ]]}
+      });
+      if(sent.result?.message_id)ids.push(sent.result.message_id);
+    }
+  }else{
+    const sent=await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет заявок с оценкой от 45 баллов. Новые проекты проверяются каждые 15 минут."});
+    if(sent.result?.message_id)ids.push(sent.result.message_id);
+  }
+  if(headerId)await env.RADAR_KV.put("topcards:"+chatId+":"+headerId,JSON.stringify(ids),{expirationTtl:86400});
+}
+
+function formatTopOrder(order,n) {
+  const category=classify(order.title,order.description);
+  const score=order.score??scoreOrder(order);
+  const title=escapeHtml(strip(order.title||"Заказ без названия").slice(0,220));
+  const description=strip(order.description||"Описание не предоставлено.").slice(0,1200);
+  const source=escapeHtml(order.source||"Не указан");
+  const id=escapeHtml(order.id||"нет");
+  const date=order.createdAt?new Date(order.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"не указана";
+  const link=isHttpUrl(order.url)?'<a href="'+escapeHtml(order.url)+'">Открыть заказ ↗</a>':"Ссылка не указана";
+  const reasons=getScoreReasons(order);
+  const reasonText=reasons.map(reason=>"• "+escapeHtml(reason)).join("\n");
+  const more=description.length>=1200?"…":"";
+  return "🔥 <b>ТОП · "+score+"/100</b>\n"+
+    "<b>"+(n?n+". ":"")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\n\n"+
+    "📌 <b>"+title+"</b>\n\n"+
+    "📝 <b>Описание</b>\n"+escapeHtml(description)+more+"\n\n"+
+    "💡 <b>Почему в топе</b>\n"+reasonText+"\n\n"+
+    "🌍 <b>Источник:</b> "+source+"\n"+
+    "🆔 <b>ID:</b> <code>"+id+"</code>\n"+
+    "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n\n"+
+    "🔗 "+link;
+}
+
+function getScoreReasons(order={}) {
+  const text=(strip(order.title||"")+" "+strip(order.description||"")).toLowerCase();
+  const reasons=[];
+  if(classify(order.title,order.description)!=="other")reasons.push("Подходит под ваши услуги");
+  if(/нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание/i.test(text))reasons.push("Есть явный запрос на выполнение работы");
+  if(/₽|руб\.?|рублей|р\.|бюджет|оплата|стоимость|\$|€/i.test(text))reasons.push("Упоминается бюджет или оплата");
+  if(/до\s+\d+\s*(дн|дней|недел|месяц)|срок|дедлайн|к\s+\d{1,2}[./-]\d{1,2}/i.test(text))reasons.push("Есть ориентир по срокам");
+  const detailTerms=["личный кабинет","админ-панель","оплата","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","техническое задание","функционал"];
+  const count=detailTerms.filter(term=>text.includes(term)).length;
+  if(count>=2)reasons.push("Описаны детали и функции проекта");
+  if(strip(order.description||"").split(/\s+/).filter(Boolean).length>=25)reasons.push("Достаточно подробное описание");
+  if(!reasons.length)reasons.push("Совпадает с тематикой сайтов, ботов или автоматизации");
+  return reasons.slice(0,5);
 }
 
 async function sendFavorites(env, chatId, page, editMessageId = null) {

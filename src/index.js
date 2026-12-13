@@ -128,6 +128,19 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("note:"+chatId+":"+id,note,{expirationTtl:60*60*24*180});
       return json({ok:true,note});
     }
+    if(action==="history_add"){
+      const value=String(body.text||"").trim().slice(0,1000);
+      if(!value)return json({ok:false,error:"Запись не может быть пустой."},400);
+      profile.history=Array.isArray(profile.history)?profile.history:[];
+      profile.history.push({id:Date.now().toString(36),at:Date.now(),text:value});
+      profile.history=profile.history.slice(-30);
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,history:profile.history});
+    }
+    if(action==="reminder_delete"){
+      await env.RADAR_KV.delete("reminder:"+chatId+":"+id);
+      return json({ok:true});
+    }
     if(action==="favorite"){
       const key="favorite:"+chatId+":"+id;
       if(body.enabled)await env.RADAR_KV.put(key,"1",{expirationTtl:60*60*24*90});

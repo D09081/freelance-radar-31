@@ -126,7 +126,7 @@ async function scanFeeds(env) {
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN) {
-          await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:formatOrder(order),disable_web_page_preview:true});
+          await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:formatOrder(order),parse_mode:"HTML",disable_web_page_preview:true});
         }
       }
     } catch (e) {

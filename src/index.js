@@ -92,9 +92,10 @@ async function auditPublicWebsite(rawUrl){
   let current;try{current=new URL(String(rawUrl||""));}catch{return {ok:false,error:"Некорректный адрес сайта."};}
   const blockedHost=h=>!h||h.length>253||!h.includes(".")||h==="localhost"||h.endsWith(".local")||h.endsWith(".internal")||/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(":")||!/^[a-z0-9.-]+$/i.test(h);
   const isPublicIp=value=>{const p=String(value||"").split(".").map(Number);if(p.length!==4||p.some(n=>!Number.isInteger(n)||n<0||n>255))return false;return !(p[0]===10||p[0]===127||p[0]===0||p[0]===169&&p[1]===254||p[0]===172&&p[1]>=16&&p[1]<=31||p[0]===192&&p[1]===168||p[0]>=224);};
+  const isPublicV6=value=>{const v=String(value||"").toLowerCase();return /^[23][0-9a-f:]*$/.test(v)&&!v.startsWith("::ffff:");};
   const safeHost=async u=>{
     if(!["http:","https:"].includes(u.protocol)||u.username||u.password||blockedHost(u.hostname)||![80,443].includes(Number(u.port||(u.protocol==="https:"?443:80))))return false;
-    try{const response=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(u.hostname)+"&type=A",{headers:{accept:"application/dns-json"},signal:AbortSignal.timeout(4500)});const dns=await response.json();const ips=(dns.Answer||[]).filter(x=>x.type===1).map(x=>x.data);return dns.Status===0&&ips.length>0&&ips.every(isPublicIp);}catch{return false;}
+    try{const response=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(u.hostname)+"&type=A",{headers:{accept:"application/dns-json"},signal:AbortSignal.timeout(4500)});const dns=await response.json();const ips=(dns.Answer||[]).filter(x=>x.type===1).map(x=>x.data);const v6r=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(u.hostname)+"&type=AAAA",{headers:{accept:"application/dns-json"},signal:AbortSignal.timeout(3500)});const v6=await v6r.json();const v6ips=(v6.Answer||[]).filter(x=>x.type===28).map(x=>x.data);return dns.Status===0&&ips.length>0&&ips.every(isPublicIp)&&v6ips.every(isPublicV6);}catch{return false;}
   };
   let response=null,started=Date.now();
   for(let hop=0;hop<4;hop++){

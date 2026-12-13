@@ -27,3 +27,11 @@ Telegram bot + Cloudflare Worker for collecting public freelance job feeds.
 
 ## Notes
 Only public feeds and sources that permit automated access should be used. Do not put bot tokens in source files or commit them to Git.
+
+
+## Market Hunter
+- Manual catalogue for digital assets (websites, Telegram bots, SaaS, apps, source code and domains).
+- Per-user asset storage in Cloudflare KV (`marketassets:<telegram-user-id>`).
+- Deal calculator for acquisition cost, improvements, target resale price, ROI and payback.
+- Asset statuses, source links, editing and deletion.
+- Automatic marketplace collection is intentionally not enabled by default. Connect only documented APIs, feeds or sources that explicitly permit automated collection. Telderi terms restrict copying/systematizing marketplace content without permission.

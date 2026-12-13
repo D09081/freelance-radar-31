@@ -4,7 +4,54 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
 <style>
 :root{color-scheme:dark;--bg:#090d18;--panel:#121a2a;--panel2:#19243a;--line:#293750;--muted:#91a0b8;--text:#f4f7ff;--accent:#8b7cff;--green:#42d6a0;--yellow:#ffc76b;--red:#ff7f8d}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(850px 450px at 90% -10%,#282052 0%,transparent 55%),var(--bg);color:var(--text);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}.wrap{max-width:1180px;margin:auto;padding:20px 16px 70px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}.brand{display:flex;gap:11px;align-items:center}.logo{width:43px;height:43px;border-radius:15px;background:linear-gradient(135deg,#8274ff,#36c7bd);display:grid;place-items:center;font-size:21px;font-weight:900}.eyebrow{font-size:10px;letter-spacing:1.6px;color:#a6b0c7}.brand h1{font-size:16px;margin:4px 0 0}.pill{font-size:10px;padding:7px 10px;border:1px solid #315c50;border-radius:30px;color:var(--green)}h2{font-size:25px;margin:0 0 5px}.sub{color:var(--muted);font-size:12px;margin:0 0 18px}.nav{display:flex;gap:7px;overflow:auto;padding:2px 0 14px;scrollbar-width:none}.nav button,.btn,.filter{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:10px 12px;border-radius:11px;font-size:12px;white-space:nowrap}.nav button.active{background:#302b60;border-color:#7167d9}.btn.primary{background:#6559d5;border-color:#6559d5}.btn.good{background:#173e36;border-color:#286b57}.btn.danger{color:#ff9caa}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric,.panel,.card{background:linear-gradient(145deg,var(--panel),#101727);border:1px solid var(--line);border-radius:17px;padding:15px;box-shadow:0 12px 30px #0002}.metric .label{font-size:11px;color:var(--muted)}.metric .value{font-size:24px;font-weight:750;margin-top:8px;letter-spacing:-.7px}.metric .hint{font-size:10px;color:var(--muted);margin-top:5px}.section{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:23px 0 11px}.section h3{margin:0;font-size:15px}.muted{color:var(--muted)}.small{font-size:11px}.two{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.list{display:grid;gap:9px}.order{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px}.orderhead{display:flex;justify-content:space-between;gap:10px}.order h4{font-size:13px;margin:0 0 8px;line-height:1.45}.score{font-size:11px;color:var(--green);white-space:nowrap}.desc{font-size:12px;color:#aeb9cc;line-height:1.5;margin:0 0 10px}.meta{display:flex;flex-wrap:wrap;gap:6px;color:var(--muted);font-size:10px}.tag{background:var(--panel2);padding:5px 8px;border-radius:8px}.stage{color:#c8c0ff}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}.actions button{font-size:11px;padding:8px 10px}.field{display:grid;gap:5px;margin:10px 0}.field label{font-size:11px;color:var(--muted)}input,textarea,select{width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;outline:none}textarea{min-height:75px;resize:vertical}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bars{display:grid;gap:10px}.barrow{display:grid;grid-template-columns:110px 1fr 30px;gap:8px;align-items:center;font-size:11px}.bar{height:8px;background:#202c42;border-radius:20px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#7c6cff,#42d6a0);border-radius:20px}.empty,.notice{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px;font-size:12px}.error{color:#ff9c9c}.hidden{display:none!important}.split{display:flex;justify-content:space-between;align-items:center;gap:10px}.tableline{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}.tableline:last-child{border:0}.source{padding:11px 0;border-bottom:1px solid var(--line)}.source:last-child{border:0}.sourceurl{overflow-wrap:anywhere;font-size:11px;color:var(--muted);margin-top:4px}.statusdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#26334b;border:1px solid #52617b;padding:11px 16px;border-radius:12px;z-index:10;box-shadow:0 10px 30px #0008;max-width:90%;font-size:12px}.orderdetail{display:grid;grid-template-columns:1fr 1fr;gap:12px}.footer{margin-top:24px;text-align:center;color:#697891;font-size:10px}
-@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two,.orderdetail{grid-template-columns:1fr}.wrap{padding:15px 12px 60px}.metric{padding:13px}.metric .value{font-size:22px}.nav button{padding:9px 10px}.barrow{grid-template-columns:95px 1fr 25px}}
+/* Layout safety: keep long content and controls inside their cards */
+html{width:100%;max-width:100%;overflow-x:hidden}
+body{width:100%;max-width:100%;overflow-x:hidden}
+.wrap,main,section,#view,.panel,.metric,.card,.order,.two,.grid,.orderdetail,.list,.formgrid{min-width:0;max-width:100%}
+.grid-item,.two>*,.orderdetail>*,.formgrid>*{min-width:0}
+h1,h2,h3,h4,p,span,b,label,.desc,.sourceurl,.tableline,.meta,.tag{overflow-wrap:anywhere;word-break:normal}
+.metric .value{font-size:clamp(17px,5vw,24px);overflow-wrap:anywhere;word-break:break-word}
+.metric .label,.metric .hint{line-height:1.45}
+.section,.split,.orderhead{min-width:0;flex-wrap:wrap}
+.section>* ,.split>* ,.orderhead>*{min-width:0;max-width:100%}
+.orderhead h3,.orderhead h4{flex:1;min-width:0;overflow-wrap:anywhere}
+.score{flex-shrink:0}
+input,textarea,select{min-width:0;max-width:100%}
+button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.nav{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.nav button{flex:0 0 auto}
+.actions{min-width:0}
+.actions button{flex:0 1 auto}
+.tableline{align-items:flex-start;min-width:0}
+.tableline>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.barrow{min-width:0}
+.barrow>*{min-width:0;overflow-wrap:anywhere}
+.bar{min-width:0}
+.sourceurl{word-break:break-all}
+.toast{width:max-content;max-width:calc(100vw - 24px);overflow-wrap:anywhere}
+@media(max-width:760px){
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.two,.orderdetail{grid-template-columns:minmax(0,1fr)}
+.wrap{padding:15px 12px 60px}
+.metric{padding:12px}
+.metric .value{font-size:clamp(16px,5.2vw,22px);letter-spacing:-.4px}
+.nav button{padding:9px 10px}
+.barrow{grid-template-columns:minmax(70px,95px) minmax(0,1fr) 25px}
+.formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.section{align-items:flex-start}
+}
+@media(max-width:380px){
+.wrap{padding-left:9px;padding-right:9px}
+.grid{gap:7px}
+.metric{padding:10px}
+.metric .value{font-size:16px}
+.metric .label,.metric .hint{font-size:10px}
+.panel,.order{padding:11px}
+.formgrid{grid-template-columns:minmax(0,1fr)}
+.barrow{grid-template-columns:minmax(65px,80px) minmax(0,1fr) 22px;gap:6px;font-size:10px}
+.actions button{font-size:10px;padding:7px 8px}
+}
+.two,.orderdetail{grid-template-columns:1fr}.wrap{padding:15px 12px 60px}.metric{padding:13px}.metric .value{font-size:22px}.nav button{padding:9px 10px}.barrow{grid-template-columns:95px 1fr 25px}}
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Рабочий кабинет</h1></div></div><div class="pill" id="connection">ПОДКЛЮЧЕНИЕ</div></header>
 <div class="split"><div><h2 id="pageTitle">Главная</h2><p class="sub" id="updated">Загружаем данные…</p></div><button class="btn" onclick="loadData()">↻ Обновить</button></div>

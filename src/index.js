@@ -82,7 +82,7 @@ async function verifyTelegramInitData(initData,botToken){
   if(!Number.isFinite(authDate)||authDate>now+60||now-authDate>86400)return null;
   params.delete("hash");
   const checkString=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
-  const secret=await hmacSha256(new TextEncoder().encode("WebAppData"),botToken);
+  const secret=await hmacSha256(new TextEncoder().encode(botToken),"WebAppData");
   const calculated=hexBytes(await hmacSha256(secret,checkString));
   if(!safeEqual(calculated,hashValue))return null;
   try{return JSON.parse(params.get("user")||"null");}catch{return null;}

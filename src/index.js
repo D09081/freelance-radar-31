@@ -652,23 +652,35 @@ function formatOrder(o,n) {
 }
 
 function generatePitch(order={}) {
-  const title = strip(order.title || "ваш проект").slice(0,180);
-  const description = strip(order.description || "");
-  const category = classify(title,description);
-  const safeTitle = escapeHtml(title);
-  const cleanDetails = description
-    .replace(/https?:\/\/\S+/gi,"")
-    .replace(/\s+/g," ")
-    .trim()
-    .slice(0,420);
-  const detailsLine = cleanDetails
-    ? "\nИз описания понял задачу так: "+escapeHtml(cleanDetails)+"."
+  const title=strip(order.title||"ваш проект").replace(/\s+/g," ").slice(0,180);
+  const description=strip(order.description||"")
+    .replace(/https?:\/\/\S+/gi," ")
+    .replace(/<[^>]*>/g," ")
+    .replace(/\s+/g," ").trim();
+  const category=classify(title,description);
+  const safeTitle=escapeHtml(title);
+  let service="реализацией решения под вашу задачу";
+  let focus="сначала разобраться в текущем процессе и определить самый простой надёжный вариант реализации";
+  if(category==="sites"){
+    service="созданием или доработкой сайта";
+    focus="уточнить структуру страниц, нужные функции и требования к мобильной версии";
+  } else if(category==="bots"){
+    service="разработкой Telegram-бота";
+    focus="уточнить сценарии пользователей, команды и кнопки, а также какие действия бот должен выполнять автоматически";
+  } else if(category==="auto"){
+    service="автоматизацией процесса и интеграцией нужных сервисов";
+    focus="понять, откуда поступают данные, куда их нужно передавать и какие действия автоматизировать";
+  }
+  const sentences=description.split(/(?<=[.!?])\s+/)
+    .map(x=>x.trim())
+    .filter(x=>x.length>24&&!/^(ищу|требуется|нужен исполнитель|бюджет|сроки)\b/i.test(x));
+  const detail=sentences.slice(0,2).join(" ").slice(0,260);
+  const detailLine=detail
+    ? "\n\nИз вашего описания отметил: «"+escapeHtml(detail)+"»."
     : "";
-  let service = "разработку и настройку решения под вашу задачу";
-  if (category === "sites") service = "создание или доработку сайта с адаптацией под мобильные устройства";
-  if (category === "bots") service = "разработку Telegram-бота с нужными командами, кнопками и логикой";
-  if (category === "auto") service = "автоматизацию процесса, интеграции и необходимые скрипты";
-  return "Здравствуйте!\n\nЗаинтересовал ваш проект «"+safeTitle+"».\n\nМогу помочь с "+service+"."+detailsLine+"\n\nПредлагаю коротко обсудить детали: какой результат вы хотите получить, какие функции обязательны и есть ли примеры или техническое задание. После этого смогу предложить конкретный вариант реализации, сроки и стоимость.\n\nГотов ответить на вопросы и обсудить проект.\n\nС уважением!";
+  return "Здравствуйте!\n\nЗаинтересовал проект «"+safeTitle+"». Готов обсудить "+service+"."+detailLine+
+    "\n\nЧтобы предложить подходящее решение, предлагаю уточнить несколько моментов: "+focus+
+    ". После этого смогу оценить объём работ и назвать реалистичные сроки и стоимость.\n\nЕсли удобно, напишите — обсудим детали.";
 }
 
 function mainKeyboard() {

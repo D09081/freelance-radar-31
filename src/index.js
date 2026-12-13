@@ -57,17 +57,18 @@ async function handleUpdate(update, env) {
   const text = msg.text.trim();
   const isAdmin = !env.ADMIN_CHAT_ID || chatId === String(env.ADMIN_CHAT_ID);
   const [commandRaw, ...args] = text.split(" ").filter(Boolean);
-  const command = (commandRaw || "").split("@")[0].toLowerCase();
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","❓ Помощь":"/help"};
+  const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
       "Привет! Я Freelance Radar 31.\n\nСобираю проекты на сайты, Telegram-ботов и автоматизацию.\n\n/feed — все заказы\n/sites — сайты\n/bots — боты\n/auto — автоматизация\n/help — помощь" +
-      (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра.")});
+      (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра."),reply_markup:mainKeyboard()});
     return;
   }
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка."});
+      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка.",reply_markup:mainKeyboard()});
     return;
   }
 
@@ -204,6 +205,10 @@ function formatOrder(o,n) {
     "🆔 <b>ID:</b> <code>"+safeId+"</code>\n"+
     "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n\n"+
     "🔗 "+link;
+}
+
+function mainKeyboard() {
+  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
 }
 
 async function tg(env,method,payload) {

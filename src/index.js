@@ -51,6 +51,18 @@ export default {
 };
 
 async function handleUpdate(update, env) {
+  if (update.callback_query) {
+    const callback = update.callback_query;
+    const chatId = String(callback.message?.chat?.id || "");
+    const [kind, categoryRaw, pageRaw] = String(callback.data || "").split("|");
+    if (kind === "page" && chatId) {
+      const category = categoryRaw === "all" ? null : categoryRaw;
+      const page = Math.max(1, Number.parseInt(pageRaw || "1", 10) || 1);
+      await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
+      await sendFeed(env, chatId, category, page);
+    }
+    return;
+  }
   const msg = update.message;
   if (!msg?.chat?.id || !msg.text) return;
   const chatId = String(msg.chat.id);
@@ -76,22 +88,7 @@ async function handleUpdate(update, env) {
   if (Object.prototype.hasOwnProperty.call(feedCommands,command)) {
     const category = feedCommands[command];
     const page = Math.max(1,Math.min(100,Number.parseInt(args[0] || "1",10) || 1));
-    const all = (await getRecent(env,100)).filter(o=>!category || classify(o.title,o.description)===category);
-    const pageSize = 10;
-    const pages = Math.max(1,Math.ceil(all.length/pageSize));
-    const orders = all.slice((page-1)*pageSize,page*pageSize);
-    const title = category ? CATEGORY_LABELS[category] : "📥 ВСЕ ЗАКАЗЫ";
-    if (!orders.length) {
-      await tg(env,"sendMessage",{chat_id:chatId,text:all.length ? "На этой странице заказов нет. Всего страниц: "+pages : "Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут."});
-      return;
-    }
-    await tg(env,"sendMessage",{chat_id:chatId,text:title+"\nНайдено: "+all.length+" · Страница "+page+" из "+pages});
-    for (let i=0;i<orders.length;i++) {
-      await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(page-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true});
-    }
-    if (pages>1) {
-      await tg(env,"sendMessage",{chat_id:chatId,text:"Страницы: "+(page>1?"/"+command.slice(1)+" "+(page-1)+" · ":"")+"текущая "+page+(page<pages?" · /"+command.slice(1)+" "+(page+1):"")});
-    }
+    await sendFeed(env, chatId, category, page);
     return;
   }
 
@@ -108,6 +105,31 @@ async function handleUpdate(update, env) {
     return;
   }
 }
+async function sendFeed(env, chatId, category, page) {
+  const all = (await getRecent(env,100)).filter(o=>!category || classify(o.title,o.description)===category);
+  const pageSize = 10;
+  const pages = Math.max(1,Math.ceil(all.length/pageSize));
+  const safePage = Math.min(page,pages);
+  const orders = all.slice((safePage-1)*pageSize,safePage*pageSize);
+  const title = category ? CATEGORY_LABELS[category] : "📥 ВСЕ ЗАКАЗЫ";
+  const pageKeyboard = [];
+  if (pages > 1) {
+    const row = [];
+    if (safePage > 1) row.push({text:"⬅️ Назад",callback_data:"page|"+(category||"all")+"|"+(safePage-1)});
+    row.push({text:safePage+" / "+pages,callback_data:"page|"+(category||"all")+"|"+safePage});
+    if (safePage < pages) row.push({text:"Вперёд ➡️",callback_data:"page|"+(category||"all")+"|"+(safePage+1)});
+    pageKeyboard.push(row);
+  }
+  if (!orders.length) {
+    await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут.",reply_markup:mainKeyboard()});
+    return;
+  }
+  await tg(env,"sendMessage",{chat_id:chatId,text:title+"\nНайдено: "+all.length+" · Страница "+safePage+" из "+pages,reply_markup:pageKeyboard.length?{inline_keyboard:pageKeyboard}:mainKeyboard()});
+  for (let i=0;i<orders.length;i++) {
+    await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:mainKeyboard()});
+  }
+}
+
 async function scanFeeds(env) {
   if (!env.RADAR_KV || !env.RSS_FEEDS) return;
   const feeds = env.RSS_FEEDS.split(/\s*,\s*/).filter(Boolean);

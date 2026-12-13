@@ -98,7 +98,7 @@ async function handleDashboardApi(request,env){
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled"];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -252,8 +252,10 @@ async function handleDashboardApi(request,env){
       const threshold=Number(body.threshold),minBudget=Number(body.minBudget);
       if(!Number.isInteger(threshold)||threshold<50||threshold>95)return json({ok:false,error:"Порог должен быть от 50 до 95."},400);
       if(!Number.isFinite(minBudget)||minBudget<0||minBudget>100000000)return json({ok:false,error:"Минимальный бюджет должен быть от 0 до 100 000 000 ₽."},400);
-      await Promise.all([env.RADAR_KV.put("settings:alert_threshold",String(threshold)),env.RADAR_KV.put("settings:radar_min_budget",String(Math.round(minBudget))),env.RADAR_KV.put("settings:radar_notify_enabled",body.notifyEnabled===false?"0":"1")]);
-      return json({ok:true,settings:{threshold,minBudget:Math.round(minBudget),notifyEnabled:body.notifyEnabled!==false}});
+      const categories=Array.isArray(body.categories)?[...new Set(body.categories.filter(x=>["sites","bots","auto"].includes(x)))]:["sites","bots","auto"];
+      const excludedKeywords=String(body.excludedKeywords||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,30).map(x=>x.slice(0,40)).join("\n");
+      await Promise.all([env.RADAR_KV.put("settings:alert_threshold",String(threshold)),env.RADAR_KV.put("settings:radar_min_budget",String(Math.round(minBudget))),env.RADAR_KV.put("settings:radar_notify_enabled",body.notifyEnabled===false?"0":"1"),env.RADAR_KV.put("settings:radar_categories",JSON.stringify(categories)),env.RADAR_KV.put("settings:radar_excluded",excludedKeywords)]);
+      return json({ok:true,settings:{threshold,minBudget:Math.round(minBudget),notifyEnabled:body.notifyEnabled!==false,categories,excludedKeywords}});
     }
     if(action==="threshold"){
       const value=Number(body.value);
@@ -1056,7 +1058,7 @@ async function scanFeeds(env){
         const radarSettings=await getRadarSettings(env);
         const budget=extractBudget(item.title+" "+description);
         const budgetAllowed=radarSettings.minBudget<=0||(budget.hasAmount&&budget.amount>=radarSettings.minBudget);
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && radarSettings.notifyEnabled && score >= radarSettings.threshold && budgetAllowed) {
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && radarSettings.notifyEnabled && radarOrderAllowed(radarSettings,order) && score >= radarSettings.threshold && budgetAllowed) {
           const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Оценка: <b>"+score+"/100</b>\n"+
             "Бот отобрал заявку как приоритетную.\n\n"+
@@ -1104,7 +1106,8 @@ async function scanFeeds(env){
         await recordOrderStats(env,order);
         const score=scoreOrder(order);
         await maybePauseSource(env,"channel",username,"Telegram @"+username);
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=await getAlertThreshold(env)) {
+        const radarSettings=await getRadarSettings(env);
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && radarSettings.notifyEnabled && radarOrderAllowed(radarSettings,order) && score>=radarSettings.threshold) {
           const alertText="🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Источник: <b>Telegram @"+escapeHtml(username)+"</b>\n"+
             "Оценка: <b>"+score+"/100</b>\n\n"+formatOrder(order);
@@ -1396,7 +1399,8 @@ async function recordOrderStats(env,order){
   ]);
   await env.RADAR_KV.put(sourceKey,JSON.stringify(current));
 }
-async function getRadarSettings(env){const [thresholdRaw,minBudgetRaw,enabledRaw]=await Promise.all([env.RADAR_KV.get("settings:alert_threshold"),env.RADAR_KV.get("settings:radar_min_budget"),env.RADAR_KV.get("settings:radar_notify_enabled")]);const threshold=Number(thresholdRaw),minBudget=Number(minBudgetRaw);return {threshold:Number.isInteger(threshold)&&threshold>=50&&threshold<=95?threshold:75,minBudget:Number.isFinite(minBudget)&&minBudget>=0?Math.min(100000000,minBudget):0,notifyEnabled:enabledRaw!=="0"};}
+async function getRadarSettings(env){const [thresholdRaw,minBudgetRaw,enabledRaw,categoriesRaw,excludedRaw]=await Promise.all([env.RADAR_KV.get("settings:alert_threshold"),env.RADAR_KV.get("settings:radar_min_budget"),env.RADAR_KV.get("settings:radar_notify_enabled"),env.RADAR_KV.get("settings:radar_categories"),env.RADAR_KV.get("settings:radar_excluded")]);const threshold=Number(thresholdRaw),minBudget=Number(minBudgetRaw);let categories=["sites","bots","auto"];try{const parsed=JSON.parse(categoriesRaw||"null");if(Array.isArray(parsed))categories=parsed.filter(x=>["sites","bots","auto"].includes(x));}catch{}return {threshold:Number.isInteger(threshold)&&threshold>=50&&threshold<=95?threshold:75,minBudget:Number.isFinite(minBudget)&&minBudget>=0?Math.min(100000000,minBudget):0,notifyEnabled:enabledRaw!=="0",categories,excludedKeywords:String(excludedRaw||"").slice(0,1000)};}
+function radarOrderAllowed(settings,order={}){const category=classify(order.title||"",order.description||"");if(!settings.categories.includes(category))return false;const text=(strip(order.title||"")+" "+strip(order.description||"")).toLowerCase();const excluded=String(settings.excludedKeywords||"").split(/[\n,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);return !excluded.some(term=>text.includes(term));}
 async function getAlertThreshold(env){return (await getRadarSettings(env)).threshold;}
 function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return /(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
 async function sendStats(env,chatId){

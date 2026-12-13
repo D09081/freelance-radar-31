@@ -421,11 +421,49 @@ async function getSources(env){
   await putSources(env,cfg);return cfg;
 }
 async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify({rss:cfg.rss||[],channels:cfg.channels||[],paused:cfg.paused||[]}));}
+async function sourceHealth(env,kind,value){
+  const raw=await env.RADAR_KV.get("health:"+kind+":"+encodeURIComponent(value));
+  if(!raw)return null;
+  try{return JSON.parse(raw);}catch{return null;}
+}
+async function sourceHealthMark(env,kind,value,displayName,ok,detail=""){
+  const key="health:"+kind+":"+encodeURIComponent(value);
+  const previous=await sourceHealth(env,kind,value)||{failures:0,status:"unknown"};
+  const now=Date.now();
+  const next=ok
+    ? {failures:0,status:"up",lastChecked:now,lastSuccess:now,lastError:""}
+    : {failures:Number(previous.failures||0)+1,status:Number(previous.failures||0)+1>=3?"down":"warning",lastChecked:now,lastSuccess:previous.lastSuccess||0,lastError:String(detail||"Ошибка источника").slice(0,180)};
+  await env.RADAR_KV.put(key,JSON.stringify(next),{expirationTtl:60*60*24*45});
+  if(!env.ADMIN_CHAT_ID||!env.BOT_TOKEN)return;
+  if(!ok&&next.status==="down"&&previous.status!=="down"){
+    await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"🔴 ИСТОЧНИК НЕ ОТВЕЧАЕТ\n\n"+displayName+"\nОшибок подряд: "+next.failures+"\nПоследняя ошибка: "+next.lastError+"\n\nПроверка продолжится автоматически."});
+  }else if(ok&&previous.status==="down"){
+    await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"🟢 ИСТОЧНИК ВОССТАНОВИЛСЯ\n\n"+displayName+"\nИсточник снова отвечает. Сканирование продолжено."});
+  }
+}
+function sourceHealthLabel(health){
+  if(!health)return "❔ не проверялся";
+  if(health.status==="down")return "🔴 не отвечает";
+  if(health.status==="warning")return "⚠️ сбои "+Number(health.failures||0)+"/3";
+  return "🟢 работает";
+}
 async function sendSources(env,chatId,editMessageId=null){
-  const cfg=await getSources(env),lines=["🧩 ИСТОЧНИКИ","Управление источниками. Источники с низким качеством могут автоматически приостанавливаться.","","📡 RSS-ленты:"],keyboard=[];
-  if(cfg.rss.length)cfg.rss.forEach((url,i)=>{const paused=cfg.paused.includes("rss:"+url);lines.push((i+1)+". "+(paused?"⏸ ":"🟢 ")+url);keyboard.push([{text:(paused?"▶️ Включить RSS №":"⏸ Пауза RSS №")+(i+1),callback_data:"source_toggle|rss:"+i}]);});else lines.push("Пока нет RSS-источников.");
+  const cfg=await getSources(env),lines=["🧩 ИСТОЧНИКИ","Контроль качества и доступности. После 3 ошибок подряд источник помечается как недоступный.","","📡 RSS-ленты:"],keyboard=[];
+  if(cfg.rss.length){
+    for(let i=0;i<cfg.rss.length;i++){
+      const url=cfg.rss[i],paused=cfg.paused.includes("rss:"+url),health=await sourceHealth(env,"rss",url);
+      lines.push((i+1)+". "+(paused?"⏸ ":"")+url+"\n   "+(paused?"⏸ на паузе · ":"")+sourceHealthLabel(health));
+      keyboard.push([{text:(paused?"▶️ Включить RSS №":"⏸ Пауза RSS №")+(i+1),callback_data:"source_toggle|rss:"+i}]);
+    }
+  }else lines.push("Пока нет RSS-источников.");
   lines.push("","📢 Telegram-каналы:");
-  if(cfg.channels.length)cfg.channels.forEach((name,i)=>{const paused=cfg.paused.includes("channel:"+name);lines.push((i+1)+". "+(paused?"⏸ ":"🟢 ")+"@"+name);keyboard.push([{text:(paused?"▶️ Включить @":"⏸ Пауза @")+name,callback_data:"source_toggle|channel:"+i}]);});else lines.push("Пока нет Telegram-каналов.");
+  if(cfg.channels.length){
+    for(let i=0;i<cfg.channels.length;i++){
+      const name=cfg.channels[i],paused=cfg.paused.includes("channel:"+name),health=await sourceHealth(env,"channel",name);
+      lines.push((i+1)+". "+(paused?"⏸ ":"")+"@"+name+"\n   "+(paused?"⏸ на паузе · ":"")+sourceHealthLabel(health));
+      keyboard.push([{text:(paused?"▶️ Включить @":"⏸ Пауза @")+name,callback_data:"source_toggle|channel:"+i}]);
+    }
+  }else lines.push("Пока нет Telegram-каналов.");
   keyboard.push([{text:"➕ Добавить Telegram-канал",callback_data:"source_add|channel"}],[{text:"➕ Добавить RSS-ленту",callback_data:"source_add|rss"}]);
   cfg.channels.forEach((name,i)=>keyboard.push([{text:"🗑 Удалить @"+name,callback_data:"source_del|channel:"+i}]));
   cfg.rss.forEach((url,i)=>keyboard.push([{text:"🗑 Удалить RSS №"+(i+1),callback_data:"source_del|rss:"+i}]));
@@ -459,7 +497,8 @@ async function scanFeeds(env){
   for (const feedUrl of feeds) {
     try {
       const response = await fetch(feedUrl,{headers:{"user-agent":"FreelanceRadar31/1.0"},signal:AbortSignal.timeout(12000)});
-      if (!response.ok) continue;
+      if (!response.ok) { await sourceHealthMark(env,"rss",feedUrl,rssSourceName(feedUrl),false,"HTTP "+response.status); continue; }
+      await sourceHealthMark(env,"rss",feedUrl,rssSourceName(feedUrl),true);
       const xml = await response.text();
       const items = parseRss(xml).slice(0,MAX_FEED_ITEMS);
       for (const item of items) {
@@ -490,6 +529,7 @@ async function scanFeeds(env){
         }
       }
     } catch (e) {
+      await sourceHealthMark(env,"rss",feedUrl,rssSourceName(feedUrl),false,String(e));
       console.log("Feed error",feedUrl,String(e));
     }
   }
@@ -502,7 +542,8 @@ async function scanFeeds(env){
         headers: {"user-agent":"Mozilla/5.0 (compatible; FreelanceRadar31/1.0)"},
         signal: AbortSignal.timeout(12000)
       });
-      if (!response.ok) continue;
+      if (!response.ok) { await sourceHealthMark(env,"channel",username,"Telegram @"+username,false,"HTTP "+response.status); continue; }
+      await sourceHealthMark(env,"channel",username,"Telegram @"+username,true);
       const html = await response.text();
       const posts = parseTelegramChannel(html,username).slice(0,MAX_FEED_ITEMS);
       for (const item of posts) {
@@ -533,6 +574,7 @@ async function scanFeeds(env){
         }
       }
     } catch(e) {
+      await sourceHealthMark(env,"channel",username,"Telegram @"+username,false,String(e));
       console.log("Telegram channel error",username,String(e));
     }
   }

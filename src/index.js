@@ -151,6 +151,18 @@ async function handleDashboardApi(request,env){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
+    if(action==="product_ideas_save"){
+      if(!Array.isArray(body.products)||body.products.length>100)return json({ok:false,error:"Можно сохранить не более 100 продуктовых идей."},400);
+      const statuses=["idea","planned","building","launched","paused","closed"],seen=new Set(),products=[];
+      for(const item of body.products){
+        if(!item||typeof item!=="object")continue;
+        const id=String(item.id||crypto.randomUUID()).slice(0,64),title=String(item.title||"").trim().slice(0,140);
+        if(!title||seen.has(id))continue;seen.add(id);
+        products.push({id,title,problem:String(item.problem||"").trim().slice(0,1200),audience:String(item.audience||"").trim().slice(0,500),solution:String(item.solution||"").trim().slice(0,1200),features:Array.isArray(item.features)?item.features.slice(0,20).map(x=>String(x).slice(0,160)):[],category:["sites","bots","auto","other"].includes(item.category)?item.category:"other",demandCount:Math.max(0,Math.min(5000,Number(item.demandCount)||0)),budgetSamples:Array.isArray(item.budgetSamples)?item.budgetSamples.slice(0,30).map(x=>Math.max(0,Math.min(100000000,Number(x)||0))):[],status:statuses.includes(item.status)?item.status:"idea",monetization:String(item.monetization||"").slice(0,500),notes:String(item.notes||"").slice(0,2000),createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
+      }
+      await env.RADAR_KV.put("productideas:"+chatId,JSON.stringify(products));
+      return json({ok:true,products});
+    }
     if(action==="website_audit"){
       const leadId=String(body.leadId||"").slice(0,64),raw=await env.RADAR_KV.get("leads:"+chatId);let leads=[];try{leads=raw?JSON.parse(raw):[];}catch{}
       const lead=Array.isArray(leads)?leads.find(x=>x.id===leadId):null;if(!lead)return json({ok:false,error:"Клиент не найден."},404);
@@ -430,10 +442,11 @@ async function handleDashboardApi(request,env){
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
   let pitchTemplates=[];try{const rawTemplates=await env.RADAR_KV.get("pitchtemplates:"+chatId);pitchTemplates=rawTemplates?JSON.parse(rawTemplates):[];if(!Array.isArray(pitchTemplates))pitchTemplates=[];}catch{pitchTemplates=[];}
   let leads=[];try{const rawLeads=await env.RADAR_KV.get("leads:"+chatId);leads=rawLeads?JSON.parse(rawLeads):[];if(!Array.isArray(leads))leads=[];}catch{leads=[];}
+  let products=[];try{const rawProducts=await env.RADAR_KV.get("productideas:"+chatId);products=rawProducts?JSON.parse(rawProducts):[];if(!Array.isArray(products))products=[];}catch{products=[];}
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),pitchTemplates,leads,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),pitchTemplates,leads,products,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

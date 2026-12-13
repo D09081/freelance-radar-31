@@ -150,6 +150,18 @@ async function handleUpdate(update, env) {
       const cfg=await getSources(env), list=type==="rss"?cfg.rss:cfg.channels, index=Number.parseInt(indexRaw,10);
       if(Number.isInteger(index)&&list[index]!==undefined){const removed=list.splice(index,1)[0];await putSources(env,cfg);await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник удалён: "+removed});await sendSources(env,chatId,callback.message.message_id);}
       else await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник уже удалён."});
+    } else if (kind === "note" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
+      await env.RADAR_KV.put("pending-note:"+chatId,order.id,{expirationTtl:600});
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Жду заметку."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"📝 Отправь заметку к заявке одним сообщением. Например: «Клиенту ответил, бюджет 15 000 ₽, ждём ТЗ». Можно отправить /cancel для отмены."});
+    } else if (kind === "note_del" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
+      await env.RADAR_KV.delete("note:"+chatId+":"+order.id);
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заметка удалена."});
+      await sendPipeline(env,chatId);
     } else if (kind === "st" && chatId) {
       const order=await findOrderByPrefix(env,pageRaw||"");
       const allowed=["new","sent","replied","discussion","closed"];
@@ -240,6 +252,16 @@ async function handleUpdate(update, env) {
       await putSources(env,cfg);await tg(env,"sendMessage",{chat_id:chatId,text:"✅ RSS-источник добавлен."});
     }
     await sendSources(env,chatId);return;
+  }
+  const pendingNote=await env.RADAR_KV.get("pending-note:"+chatId);
+  if(pendingNote){
+    await env.RADAR_KV.delete("pending-note:"+chatId);
+    if(text==="/cancel"){await tg(env,"sendMessage",{chat_id:chatId,text:"Добавление заметки отменено."});return;}
+    const note=text.slice(0,1500).trim();
+    if(!note){await tg(env,"sendMessage",{chat_id:chatId,text:"Пустую заметку сохранить нельзя."});return;}
+    await env.RADAR_KV.put("note:"+chatId+":"+pendingNote,note,{expirationTtl:60*60*24*180});
+    await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Заметка сохранена."});
+    await sendPipeline(env,chatId);return;
   }
   const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","📌 Мои заявки":"/pipeline","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
@@ -437,13 +459,16 @@ async function sendPipeline(env,chatId) {
       const source=escapeHtml(order.source||"Источник не указан");
       const date=order.createdAt?new Date(order.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"не указана";
       const link=isHttpUrl(order.url)?'<a href="'+escapeHtml(order.url)+'">Открыть исходную заявку ↗</a>':"Ссылка не указана";
+      const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
+      const shortId=String(order.id).slice(0,36);
       const buttons=[
-        [{text:"🆕 Новый",callback_data:"st|new|"+String(order.id).slice(0,36)},{text:"📨 Отправил",callback_data:"st|sent|"+String(order.id).slice(0,36)}],
-        [{text:"💬 Ответили",callback_data:"st|replied|"+String(order.id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(order.id).slice(0,36)},{text:"🏁 Закрыт",callback_data:"st|closed|"+String(order.id).slice(0,36)}],
-        [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+String(order.id).slice(0,36)}]
+        [{text:"🆕 Новый",callback_data:"st|new|"+shortId},{text:"📨 Отправил",callback_data:"st|sent|"+shortId}],
+        [{text:"💬 Ответили",callback_data:"st|replied|"+shortId},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+shortId},{text:"🏁 Закрыт",callback_data:"st|closed|"+shortId}],
+        [{text:note?"✏️ Изменить заметку":"📝 Добавить заметку",callback_data:"note|"+shortId},...(note?[{text:"🗑 Удалить заметку",callback_data:"note_del|"+shortId}]:[])],
+        [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+shortId}]
       ];
       await tg(env,"sendMessage",{chat_id:chatId,parse_mode:"HTML",disable_web_page_preview:true,
-        text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
+        text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+(note?"\n\n🗒 <b>Моя заметка:</b>\n"+escapeHtml(note):"")+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
         reply_markup:{inline_keyboard:buttons}});
     }
   }

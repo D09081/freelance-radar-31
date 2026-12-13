@@ -98,7 +98,7 @@ async function handleDashboardApi(request,env){
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold"];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled"];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -118,7 +118,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="settings:alert_threshold";
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled"].includes(key);
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -248,6 +248,13 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("reminder:"+chatId+":"+id,JSON.stringify({chatId,orderId:id,dueAt,note}),{expirationTtl:60*60*24*366});
       return json({ok:true,dueAt,note});
     }
+    if(action==="radar_settings"){
+      const threshold=Number(body.threshold),minBudget=Number(body.minBudget);
+      if(!Number.isInteger(threshold)||threshold<50||threshold>95)return json({ok:false,error:"Порог должен быть от 50 до 95."},400);
+      if(!Number.isFinite(minBudget)||minBudget<0||minBudget>100000000)return json({ok:false,error:"Минимальный бюджет должен быть от 0 до 100 000 000 ₽."},400);
+      await Promise.all([env.RADAR_KV.put("settings:alert_threshold",String(threshold)),env.RADAR_KV.put("settings:radar_min_budget",String(Math.round(minBudget))),env.RADAR_KV.put("settings:radar_notify_enabled",body.notifyEnabled===false?"0":"1")]);
+      return json({ok:true,settings:{threshold,minBudget:Math.round(minBudget),notifyEnabled:body.notifyEnabled!==false}});
+    }
     if(action==="threshold"){
       const value=Number(body.value);
       if(!Number.isInteger(value)||value<50||value>95)return json({ok:false,error:"Порог должен быть от 50 до 95."},400);
@@ -336,7 +343,7 @@ async function handleDashboardApi(request,env){
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){
@@ -1046,7 +1053,10 @@ async function scanFeeds(env){
         const score = scoreOrder(order);
         await maybePauseSource(env,"rss",feedUrl,rssSourceName(feedUrl));
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= await getAlertThreshold(env)) {
+        const radarSettings=await getRadarSettings(env);
+        const budget=extractBudget(item.title+" "+description);
+        const budgetAllowed=radarSettings.minBudget<=0||(budget.hasAmount&&budget.amount>=radarSettings.minBudget);
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && radarSettings.notifyEnabled && score >= radarSettings.threshold && budgetAllowed) {
           const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
             "Оценка: <b>"+score+"/100</b>\n"+
             "Бот отобрал заявку как приоритетную.\n\n"+
@@ -1364,7 +1374,8 @@ async function recordOrderStats(env,order){
   ]);
   await env.RADAR_KV.put(sourceKey,JSON.stringify(current));
 }
-async function getAlertThreshold(env){const value=Number(await env.RADAR_KV.get("settings:alert_threshold"));return Number.isFinite(value)&&value>=50&&value<=95?value:75;}
+async function getRadarSettings(env){const [thresholdRaw,minBudgetRaw,enabledRaw]=await Promise.all([env.RADAR_KV.get("settings:alert_threshold"),env.RADAR_KV.get("settings:radar_min_budget"),env.RADAR_KV.get("settings:radar_notify_enabled")]);const threshold=Number(thresholdRaw),minBudget=Number(minBudgetRaw);return {threshold:Number.isInteger(threshold)&&threshold>=50&&threshold<=95?threshold:75,minBudget:Number.isFinite(minBudget)&&minBudget>=0?Math.min(100000000,minBudget):0,notifyEnabled:enabledRaw!=="0"};}
+async function getAlertThreshold(env){return (await getRadarSettings(env)).threshold;}
 function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return /(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
 async function sendStats(env,chatId){
   const total=Number(await env.RADAR_KV.get("stats:total")||0);

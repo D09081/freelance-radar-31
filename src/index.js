@@ -432,6 +432,10 @@ async function sendSources(env,chatId,editMessageId=null){
   const payload={chat_id:chatId,text:lines.join("\n"),disable_web_page_preview:true,reply_markup:{inline_keyboard:keyboard}};
   if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}else await tg(env,"sendMessage",payload);
 }
+function rssSourceName(feedUrl){
+  try{const url=new URL(feedUrl);return (url.hostname+url.pathname+url.search).slice(0,160);}
+  catch{return String(feedUrl).slice(0,160);}
+}
 async function maybePauseSource(env,kind,value,displayName){
   const cfg=await getSources(env);
   const sourceId=kind+":"+value;
@@ -464,12 +468,12 @@ async function scanFeeds(env){
         if (isLowQualityOrder(item.title,description)) { await incrementStat(env,"rejected"); continue; }
         const id = await hash(item.link || item.title);
         if (await isDuplicateOrder(env,item.title,description,id)) continue;
-        const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
+        const order = {id,title:item.title,url:item.link,description,source:rssSourceName(feedUrl),category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
         await markOrderSeen(env,item.title,description,id);
         await recordOrderStats(env,order);
         const score = scoreOrder(order);
-        await maybePauseSource(env,"rss",feedUrl,new URL(feedUrl).hostname);
+        await maybePauseSource(env,"rss",feedUrl,rssSourceName(feedUrl));
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= await getAlertThreshold(env)) {
           const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+

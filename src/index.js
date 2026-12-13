@@ -98,7 +98,7 @@ async function handleDashboardApi(request,env){
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold"];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold"];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -118,7 +118,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="settings:alert_threshold";
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="settings:alert_threshold";
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -134,6 +134,19 @@ async function handleDashboardApi(request,env){
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
 
+    if(action==="client_create"||action==="client_update"||action==="client_delete"){
+      const clientId=String(body.clientId||"").trim().slice(0,80),key=clientId?"contactbook:"+chatId+":"+clientId:"";
+      if(action!=="client_create"&&!clientId)return json({ok:false,error:"Не указан ID клиента."},400);
+      let client={};
+      if(action!=="client_create"){const raw=await env.RADAR_KV.get(key);if(!raw)return json({ok:false,error:"Клиент не найден."},404);try{client=JSON.parse(raw)||{};}catch{return json({ok:false,error:"Карточка клиента повреждена."},500);}}
+      if(action==="client_delete"){await env.RADAR_KV.delete(key);return json({ok:true,deleted:true});}
+      const name=String(body.name||"").trim().slice(0,120),contact=String(body.contact||"").trim().slice(0,160);
+      if(!name)return json({ok:false,error:"Укажи имя или название клиента."},400);
+      Object.assign(client,{name,contact,phone:String(body.phone||"").trim().slice(0,60),email:String(body.email||"").trim().slice(0,160),company:String(body.company||"").trim().slice(0,120),notes:String(body.notes||"").trim().slice(0,2000),updatedAt:Date.now()});
+      if(action==="client_create"){client.id=crypto.randomUUID();client.createdAt=Date.now();}
+      await env.RADAR_KV.put(action==="client_create"?"contactbook:"+chatId+":"+client.id:key,JSON.stringify(client),{expirationTtl:60*60*24*365*5});
+      return json({ok:true,client});
+    }
     if(["status","profile","finance","payment_add","payment_edit","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
@@ -253,6 +266,10 @@ async function handleDashboardApi(request,env){
     return json({ok:false,error:"Неизвестное действие."},400);
   }
   if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
+  const clientKeys=await env.RADAR_KV.list({prefix:"contactbook:"+chatId+":",limit:1000});
+  const clients=[];
+  for(const item of clientKeys.keys){try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");if(client&&client.id)clients.push(client);}catch{}}
+  clients.sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0));
   const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
@@ -299,7 +316,7 @@ async function handleDashboardApi(request,env){
   sourceQuality.sort((a,b)=>b.rate-a.rate||b.count-a.count);
   const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
-  return json({ok:true,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
+  return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
   },stages,orders:orders.slice(0,500),monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});

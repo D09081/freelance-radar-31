@@ -183,7 +183,10 @@ function classify(title="",description="") {
   const ranked = Object.entries(scores).sort((a,b)=>b[1]-a[1]);
   return ranked[0][1] > 0 ? ranked[0][0] : "other";
 }
-function isHttpUrl(value) {\n  try { const url = new URL(value); return url.protocol === "http:" || url.protocol === "https:"; } catch { return false; }\n}\nfunction escapeHtml(value="") {
+function isHttpUrl(value) {
+  try { const url = new URL(value); return url.protocol === "http:" || url.protocol === "https:"; } catch { return false; }
+}
+function escapeHtml(value="") {
   return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 function formatOrder(o,n) {

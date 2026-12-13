@@ -87,11 +87,17 @@ async function handleUpdate(update, env) {
     } else if (kind === "st" && chatId) {
       const order=await findOrderByPrefix(env,pageRaw||"");
       const allowed=["new","sent","replied","discussion","closed"];
-      if(!order||!allowed.includes(valueRaw)) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Не удалось обновить статус."});
+      if(!order) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});
+      else if(valueRaw==="remove"){
+        await env.RADAR_KV.delete("status:"+chatId+":"+order.id);
+        await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Убрано из «Мои заявки»."});
+        await sendPipeline(env,chatId);
+      } else if(!allowed.includes(valueRaw)) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Неизвестный статус."});
       else {
         const labels={new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",closed:"Закрыт"};
         await env.RADAR_KV.put("status:"+chatId+":"+order.id,valueRaw,{expirationTtl:60*60*24*180});
-        await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Статус: "+labels[valueRaw]});
+        await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Статус изменён: "+labels[valueRaw]});
+        if(callback.message?.chat?.id) await sendPipeline(env,chatId);
       }
     } else if (kind === "pitch" && chatId) {
       const order = await findOrderByPrefix(env, valueRaw);
@@ -340,24 +346,34 @@ function getScoreReasons(order={}) {
 
 async function sendPipeline(env,chatId) {
   const orders=await getRecent(env,100);
-  const labels={new:"Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"🏁 Закрыт"};
+  const labels={new:"🆕 Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"🏁 Закрыт"};
   const groups={sent:[],replied:[],discussion:[],closed:[]};
   for(const order of orders){
-    const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id)||"new";
-    if(groups[status])groups[status].push(order);
+    const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id);
+    if(status&&groups[status])groups[status].push(order);
   }
-  const lines=["📌 <b>МОИ ЗАЯВКИ</b>","Отмечай кнопками под заказами, на каком этапе находится общение.",""];
+  const total=Object.values(groups).reduce((sum,list)=>sum+list.length,0);
+  const summary=["📌 <b>МОИ ЗАЯВКИ</b>","Здесь собраны заказы, которым ты назначил статус.","","📨 Отправлено: <b>"+groups.sent.length+"</b>","💬 Получили ответ: <b>"+groups.replied.length+"</b>","🤝 В обсуждении: <b>"+groups.discussion.length+"</b>","🏁 Закрыто: <b>"+groups.closed.length+"</b>","📊 Всего в работе: <b>"+total+"</b>"];
+  if(!total)summary.push("","Пока список пуст. Открой «Топ-заказы» или «Все заказы» и нажми кнопку статуса под интересной заявкой.");
+  await tg(env,"sendMessage",{chat_id:chatId,text:summary.join("\n"),parse_mode:"HTML",reply_markup:mainKeyboard()});
   for(const status of ["sent","replied","discussion","closed"]){
-    lines.push("<b>"+labels[status]+": "+groups[status].length+"</b>");
-    for(const order of groups[status].slice(0,8)){
-      lines.push("• "+escapeHtml(String(order.title||"Без названия").slice(0,100))+" — <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>");
+    for(const order of groups[status]){
+      const title=escapeHtml(String(order.title||"Заказ без названия").slice(0,180));
+      const description=escapeHtml(strip(order.description||"Описание не указано.").slice(0,650));
+      const source=escapeHtml(order.source||"Источник не указан");
+      const date=order.createdAt?new Date(order.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"не указана";
+      const link=isHttpUrl(order.url)?'<a href="'+escapeHtml(order.url)+'">Открыть исходную заявку ↗</a>':"Ссылка не указана";
+      const buttons=[
+        [{text:"🆕 Новый",callback_data:"st|new|"+String(order.id).slice(0,36)},{text:"📨 Отправил",callback_data:"st|sent|"+String(order.id).slice(0,36)}],
+        [{text:"💬 Ответили",callback_data:"st|replied|"+String(order.id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(order.id).slice(0,36)},{text:"🏁 Закрыт",callback_data:"st|closed|"+String(order.id).slice(0,36)}],
+        [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+String(order.id).slice(0,36)}]
+      ];
+      await tg(env,"sendMessage",{chat_id:chatId,parse_mode:"HTML",disable_web_page_preview:true,
+        text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
+        reply_markup:{inline_keyboard:buttons}});
     }
-    lines.push("");
   }
-  if(!groups.sent.length&&!groups.replied.length&&!groups.discussion.length&&!groups.closed.length)lines.push("Пока нет заявок с установленным статусом. Открой «Топ-заказы» и отмечай результат общения кнопками под карточками.");
-  await tg(env,"sendMessage",{chat_id:chatId,text:lines.join("\n"),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:mainKeyboard()});
 }
-
 async function sendFavorites(env, chatId, page, editMessageId = null) {
   const prefix = "favorite:"+chatId+":";
   const listed = await env.RADAR_KV.list({prefix,limit:100});

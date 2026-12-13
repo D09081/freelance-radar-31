@@ -103,7 +103,7 @@ async function handleDashboardApi(request,env){
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
     const action=String(body.action||"");
-    if(["status","profile","finance","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+    if(["status","profile","finance","payment_add","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
       if(!CRM_STAGES.includes(status))return json({ok:false,error:"Неизвестный этап сделки."},400);
@@ -114,6 +114,26 @@ async function handleDashboardApi(request,env){
       for(const field of ["name","contact","budget","deadline"])profile[field]=String(body[field]||"").trim().slice(0,300);
       await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
       return json({ok:true,profile});
+    }
+    if(action==="payment_add"){
+      const amount=Number(body.amount),note=String(body.note||"Оплата по сделке").trim().slice(0,300),date=Number(body.date)||Date.now();
+      if(!Number.isFinite(amount)||amount<=0||amount>1000000000||!Number.isFinite(date)||date>Date.now()+86400000)return json({ok:false,error:"Укажи корректную сумму и дату платежа."},400);
+      profile.finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{amount:0,received:0,expenses:0};
+      profile.finance.payments=Array.isArray(profile.finance.payments)?profile.finance.payments:[];
+      const payment={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),amount,note,date};
+      profile.finance.payments.push(payment);profile.finance.received=Number(profile.finance.received||0)+amount;profile.finance.updatedAt=Date.now();
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,payment,finance:profile.finance});
+    }
+    if(action==="payment_delete"){
+      profile.finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{amount:0,received:0,expenses:0};
+      profile.finance.payments=Array.isArray(profile.finance.payments)?profile.finance.payments:[];
+      const payment=profile.finance.payments.find(x=>x.id===String(body.paymentId||""));
+      if(!payment)return json({ok:false,error:"Платёж не найден."},404);
+      profile.finance.payments=profile.finance.payments.filter(x=>x.id!==payment.id);
+      profile.finance.received=Math.max(0,Number(profile.finance.received||0)-Number(payment.amount||0));
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,finance:profile.finance});
     }
     if(action==="finance"){
       const amount=Number(body.amount),received=Number(body.received),expenses=Number(body.expenses);
@@ -233,7 +253,7 @@ async function handleDashboardApi(request,env){
       clientName:String(profile.name||""),clientContact:String(profile.contact||""),
       clientBudget:String(profile.budget||""),deadline:String(profile.deadline||""),
       history:Array.isArray(profile.history)?profile.history.slice(-12):[],note:String(note||""),
-      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),
+      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),payments:Array.isArray(finance.payments)?finance.payments:[],
       balance:Math.max(0,Number(finance.amount||0)-Number(finance.received||0)),
       profit:Number(finance.received||0)-Number(finance.expenses||0),reminder
     });

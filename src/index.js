@@ -1,3 +1,4 @@
+import { DASHBOARD_HTML } from "./dashboard.js";
 const KEY_PREFIX = "order:";
 const MAX_FEED_ITEMS = 50;
 const KEYWORDS = [
@@ -40,7 +41,9 @@ const CATEGORY_LABELS = {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running"});
+    if (url.pathname === "/app" && request.method === "GET") return new Response(DASHBOARD_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"}});
+    if (url.pathname === "/api/dashboard" && request.method === "GET") return handleDashboardApi(request,env);
+    if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running", dashboard:"/app"});
     if (url.pathname === "/health") return json({ok:true, kv:!!env.RADAR_KV, bot:!!env.BOT_TOKEN});
     if (url.pathname === "/webhook" && request.method === "POST") {
       const update = await request.json().catch(() => null);
@@ -59,6 +62,72 @@ export default {
     ctx.waitUntil(runScheduledTasks(env,event));
   }
 };
+
+
+const CRM_STAGES = ["new","sent","replied","discussion","agreed","in_progress","completed","paid","closed"];
+const CRM_LABELS = {new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",agreed:"Договорились",in_progress:"В работе",completed:"Выполнено",paid:"Оплачено",closed:"Сделка не состоялась"};
+const CATEGORY_NAMES = {sites:"Сайты",bots:"Боты",auto:"Автоматизация",other:"Другое"};
+async function hmacSha256(keyBytes,message){
+  const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));
+}
+function hexBytes(bytes){return [...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function safeEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
+async function verifyTelegramInitData(initData,botToken){
+  if(!initData||!botToken)return null;
+  const params=new URLSearchParams(initData),hashValue=params.get("hash");
+  if(!hashValue)return null;
+  const authDate=Number(params.get("auth_date")||0),now=Math.floor(Date.now()/1000);
+  if(!Number.isFinite(authDate)||authDate>now+60||now-authDate>86400)return null;
+  params.delete("hash");
+  const checkString=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+  const secret=await hmacSha256(new TextEncoder().encode("WebAppData"),botToken);
+  const calculated=hexBytes(await hmacSha256(secret,checkString));
+  if(!safeEqual(calculated,hashValue))return null;
+  try{return JSON.parse(params.get("user")||"null");}catch{return null;}
+}
+async function handleDashboardApi(request,env){
+  if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
+  const initData=request.headers.get("X-Telegram-Init-Data")||"";
+  const user=await verifyTelegramInitData(initData,env.BOT_TOKEN);
+  if(!user?.id)return json({ok:false,error:"Открой приложение через Telegram."},401);
+  if(env.ADMIN_CHAT_ID&&String(user.id)!==String(env.ADMIN_CHAT_ID))return json({ok:false,error:"Нет доступа к панели."},403);
+  const chatId=String(user.id);
+  const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
+  const orders=[];
+  const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
+  let crmCount=0,received=0,expenses=0;
+  for(const item of listed.keys){
+    const raw=await env.RADAR_KV.get(item.name);
+    if(!raw)continue;
+    let order;try{order=JSON.parse(raw);}catch{continue;}
+    const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id);
+    if(status&&Object.prototype.hasOwnProperty.call(stages,status)){stages[status]++;crmCount++;}
+    const profileRaw=await env.RADAR_KV.get("client:"+chatId+":"+order.id);
+    let profile={};try{profile=profileRaw?JSON.parse(profileRaw):{};}catch{}
+    const finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{};
+    received+=Number(finance.received||0);
+    expenses+=Number(finance.expenses||0);
+    const category=classify(order.title||"",order.description||"");
+    orders.push({
+      id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
+      description:strip(order.description||"").slice(0,1200),url:isHttpUrl(order.url)?order.url:"",
+      source:String(order.source||"Не указан").slice(0,100),createdAt:Number(order.createdAt||0),
+      score:scoreOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
+      status:status||"",statusLabel:CRM_LABELS[status]||"",
+      clientName:String(profile.name||""),clientContact:String(profile.contact||""),
+      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0)
+    });
+  }
+  orders.sort((a,b)=>b.createdAt-a.createdAt);
+  const totalStat=Number(await env.RADAR_KV.get("stats:total")||0);
+  const reminderKeys=await env.RADAR_KV.list({prefix:"reminder:"+chatId+":",limit:1000});
+  const favorites=await env.RADAR_KV.list({prefix:"favorite:"+chatId+":",limit:1000});
+  return json({ok:true,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
+    totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,profit:received-expenses,
+    reminders:reminderKeys.keys.length,favorites:favorites.keys.length
+  },stages,orders:orders.slice(0,100),generatedAt:Date.now()});
+}
 
 function moscowDateParts(timestamp=Date.now()){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(timestamp));

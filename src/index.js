@@ -20,6 +20,16 @@ const CATEGORY_KEYWORDS = {
   auto: ["автоматизация","автоматизировать","интеграция api","интеграция с api","api интеграция","парсер","парсинг","скрипт","написать скрипт","разработка crm","интеграция crm","настроить api","подключить api","webhook","google sheets","автоматизация excel"]
 };
 
+const REJECT_TITLE_PATTERNS = [
+  /\bваканси[яи]\b/i, /\bрезюме\b/i, /\bищу работу\b/i,
+  /\bработа в офисе\b/i, /\bполная занятость\b/i, /\bчастичная занятость\b/i,
+  /\bстажировк[аи]\b/i, /\bобучени[ея]\b/i, /\bкурс[аы]?\b/i,
+  /\bвакансия для\b/i, /\bзарплата\b/i, /\bоклад\b/i
+];
+const REQUEST_PATTERNS = [
+  /нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|ищу специалиста|есть задача|есть проект|техническое задание/i
+];
+
 const CATEGORY_LABELS = {
   sites: "🌐 САЙТЫ",
   bots: "🤖 БОТЫ",
@@ -148,11 +158,10 @@ async function scanFeeds(env) {
       const xml = await response.text();
       const items = parseRss(xml).slice(0,MAX_FEED_ITEMS);
       for (const item of items) {
-        const haystack = strip(item.title+" "+item.description).toLowerCase();
-        if (!KEYWORDS.some(k=>haystack.includes(k))) continue;
+        const description = strip(item.description).slice(0,500);
+        if (!isRelevantOrder(item.title, description, item.link)) continue;
         const id = await hash(item.link || item.title);
         if (await env.RADAR_KV.get("seen:"+id)) continue;
-        const description = strip(item.description).slice(0,500);
         const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
@@ -201,6 +210,24 @@ async function getRecent(env,limit) {
   }
   return orders.sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
 }
+function isRelevantOrder(title="", description="", link="") {
+  const cleanTitle = strip(title);
+  const cleanDescription = strip(description);
+  const combined = (cleanTitle+" "+cleanDescription).toLowerCase();
+  if (!cleanTitle || !isHttpUrl(link)) return false;
+  if (REJECT_TITLE_PATTERNS.some(pattern=>pattern.test(cleanTitle))) return false;
+  const categoryScores = {sites:0,bots:0,auto:0};
+  for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+    for (const keyword of keywords) {
+      if (cleanTitle.toLowerCase().includes(keyword)) categoryScores[category] += keyword.length > 8 ? 3 : 2;
+      if (cleanDescription.toLowerCase().includes(keyword)) categoryScores[category] += keyword.length > 8 ? 1 : 0.5;
+    }
+  }
+  const bestScore = Math.max(...Object.values(categoryScores));
+  const hasRequestIntent = REQUEST_PATTERNS.some(pattern=>pattern.test(combined));
+  return bestScore >= 2 && (hasRequestIntent || bestScore >= 4);
+}
+
 function classify(title="",description="") {
   const titleText = strip(title).toLowerCase();
   const descriptionText = strip(description).toLowerCase();

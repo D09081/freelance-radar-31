@@ -56,9 +56,52 @@ export default {
     return json({ok:false,error:"Not found"},404);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(scanFeeds(env));
+    ctx.waitUntil(runScheduledTasks(env,event));
   }
 };
+
+function moscowDateParts(timestamp=Date.now()){
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(timestamp));
+  const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  return {date:values.year+"-"+values.month+"-"+values.day,hour:Number(values.hour),minute:Number(values.minute)};
+}
+async function runScheduledTasks(env,event){
+  await scanFeeds(env);
+  const local=moscowDateParts(event?.scheduledTime||Date.now());
+  if(local.hour===20&&local.minute<15)await sendDailyReport(env,local.date,true);
+}
+async function sendDailyReport(env,date=null,once=false,chatId=null){
+  const reportDate=date||moscowDateParts().date;
+  const key="daily:"+reportDate+":";
+  const total=Number(await env.RADAR_KV.get(key+"total")||0);
+  const high=Number(await env.RADAR_KV.get(key+"high")||0);
+  const promising=Number(await env.RADAR_KV.get(key+"promising")||0);
+  const favorites=Number(await env.RADAR_KV.get(key+"favorites")||0);
+  const categories=await Promise.all(["sites","bots","auto","other"].map(async name=>[name,Number(await env.RADAR_KV.get(key+"category:"+name)||0)]));
+  const listed=await env.RADAR_KV.list({prefix:key+"source:",limit:100});
+  const sources=[];
+  for(const item of listed.keys){
+    const count=Number(await env.RADAR_KV.get(item.name)||0);
+    if(count) sources.push({name:decodeURIComponent(item.name.slice((key+"source:").length)),count});
+  }
+  sources.sort((a,b)=>b.count-a.count);
+  const lines=["📅 ЕЖЕДНЕВНЫЙ ОТЧЁТ · "+reportDate,"","📥 Новых заказов: "+total,"🔥 Высокий приоритет (75+): "+high,"⭐ Перспективных (65+): "+promising,"⭐ Добавлено в избранное: "+favorites,"","📂 ПО КАТЕГОРИЯМ"];
+  const labels={sites:"🌐 Сайты",bots:"🤖 Боты",auto:"⚙️ Автоматизация",other:"💼 Другое"};
+  for(const [name,count] of categories)lines.push(labels[name]+": "+count);
+  lines.push("","🌍 ИСТОЧНИКИ ЗА ДЕНЬ");
+  if(sources.length)for(const item of sources.slice(0,8))lines.push("• "+item.name+": "+item.count);
+  else lines.push("Новых заявок от источников пока нет.");
+  if(!total)lines.push("","Сегодня новых подходящих заявок не поступало.");
+  const target=chatId||env.ADMIN_CHAT_ID;
+  if(!target||!env.BOT_TOKEN)return false;
+  if(once){
+    const sentKey="daily:report_sent:"+reportDate;
+    if(await env.RADAR_KV.get(sentKey))return false;
+    await env.RADAR_KV.put(sentKey,"1",{expirationTtl:60*60*24*10});
+  }
+  await tg(env,"sendMessage",{chat_id:target,text:lines.join("\n"),reply_markup:mainKeyboard()});
+  return true;
+}
 
 async function handleUpdate(update, env) {
   if (update.callback_query) {
@@ -129,7 +172,9 @@ async function handleUpdate(update, env) {
       else {
         const key = "favorite:"+chatId+":"+order.id;
         if (kind === "fav") {
+          const alreadySaved=!!(await env.RADAR_KV.get(key));
           await env.RADAR_KV.put(key,"1",{expirationTtl:60*60*24*90});
+          if(!alreadySaved)await incrementStat(env,"daily:"+moscowDateParts().date+":favorites");
           await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"⭐ Сохранено в избранное"});
         } else {
           await env.RADAR_KV.delete(key);
@@ -190,6 +235,7 @@ async function handleUpdate(update, env) {
   }
   if (command === "/sources" && isAdmin) { await sendSources(env,chatId); return; }
   if (command === "/stats" && isAdmin) { await sendStats(env,chatId); return; }
+  if ((command === "/daily" || command === "/report") && isAdmin) { await sendDailyReport(env,null,false,chatId); return; }
   if (command === "/settings" && isAdmin) { await sendSettings(env,chatId); return; }
   if (command === "/favorites" || command === "/fav") { await sendFavorites(env, chatId, 1); return; }
   if (command === "/pipeline") { await sendPipeline(env,chatId); return; }
@@ -197,7 +243,7 @@ async function handleUpdate(update, env) {
 
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка.",reply_markup:mainKeyboard()});
+      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n/daily — отчёт за сегодня\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка.",reply_markup:mainKeyboard()});
     return;
   }
 
@@ -817,11 +863,18 @@ async function recordOrderStats(env,order){
   current.count=(current.count||0)+1;
   current.scoreTotal=(current.scoreTotal||0)+score;
   if(score>=65)current.promising=(current.promising||0)+1;
+  const category=classify(order.title,order.description);
+  const dailyKey="daily:"+moscowDateParts(order.createdAt||Date.now()).date+":";
   await Promise.all([
     incrementStat(env,"total"),
     incrementStat(env,"source:"+encodeURIComponent(source)),
-    incrementStat(env,"category:"+classify(order.title,order.description)),
-    incrementStat(env,score>=75?"quality:high":score>=55?"quality:medium":"quality:low")
+    incrementStat(env,"category:"+category),
+    incrementStat(env,score>=75?"quality:high":score>=55?"quality:medium":"quality:low"),
+    incrementStat(env,dailyKey+"total"),
+    incrementStat(env,dailyKey+"source:"+encodeURIComponent(source)),
+    incrementStat(env,dailyKey+"category:"+category),
+    score>=75?incrementStat(env,dailyKey+"high"):Promise.resolve(),
+    score>=65?incrementStat(env,dailyKey+"promising"):Promise.resolve()
   ]);
   await env.RADAR_KV.put(sourceKey,JSON.stringify(current));
 }

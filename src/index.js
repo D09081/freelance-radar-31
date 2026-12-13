@@ -376,15 +376,15 @@ async function scanFeeds(env){
 }
 
 function parseTelegramChannel(html,username) {
-  const blocks=html.match(/<div class="tgme_widget_message_wrap[\\s\\S]*?(?=<div class="tgme_widget_message_wrap|$)/gi)||[];
+  const blocks=html.match(/<div class="tgme_widget_message_wrap[\s\S]*?(?=<div class="tgme_widget_message_wrap|$)/gi)||[];
   const result=[];
   for(const block of blocks) {
     const post=(block.match(/data-post=["']([^"']+)["']/i)||[])[1];
-    const body=(block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\\s\\S]*?)<\\/div>/i)||[])[1];
+    const body=(block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/i)||[])[1];
     if(!post||!body) continue;
-    const message=strip(body).replace(/\\s+/g," ").trim();
+    const message=strip(body).replace(/\s+/g," ").trim();
     if(!message) continue;
-    const title=(message.split(/(?<=[.!?])\\s+|\\n/)[0]||message).slice(0,160);
+    const title=(message.split(/(?<=[.!?])\s+|\n/)[0]||message).slice(0,160);
     result.push({title,description:message,link:"https://t.me/"+post});
   }
   return result;

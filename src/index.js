@@ -1,10 +1,17 @@
 const KEY_PREFIX = "order:";
-const MAX_FEED_ITEMS = 30;
+const MAX_FEED_ITEMS = 50;
 const KEYWORDS = [
-  "создание сайта","создание сайтов","разработка сайта","сайт под ключ","лендинг","landing page",
-  "telegram бот","телеграм бот","бот для бизнеса","разработка бота",
-  "автоматизация","интеграция api","веб-разработка","интернет-магазин",
-  "сделать сайт","нужен сайт","ищу разработчика"
+  "создание сайта","создание сайтов","разработка сайта","разработка сайтов","сайт под ключ",
+  "лендинг","landing page","landing","сайт-визитка","сайт визитка","корпоративный сайт",
+  "интернет-магазин","интернет магазин","веб-сайт","веб сайт","доработка сайта","переделать сайт",
+  "wordpress","tilda","битрикс","webflow",
+  "telegram бот","телеграм бот","telegram-бот","телеграм-бот","чат-бот","чат бот",
+  "бот для бизнеса","разработка бота","создать бота","бот в telegram","бот в телеграм",
+  "автоматизация","автоматизировать","интеграция api","интеграция с api","api интеграция",
+  "веб-разработка","веб разработка","программирование","разработчик","нужен программист",
+  "парсер","парсинг","скрипт","написать скрипт","разработка crm","интеграция crm",
+  "настроить api","подключить api","webhook","google sheets","автоматизация excel",
+  "сделать сайт","нужен сайт","ищу разработчика","ищу программиста","нужен бот"
 ];
 
 export default {
@@ -80,7 +87,7 @@ async function scanFeeds(env) {
       const xml = await response.text();
       const items = parseRss(xml).slice(0,MAX_FEED_ITEMS);
       for (const item of items) {
-        const haystack = (item.title+" "+item.description).toLowerCase();
+        const haystack = strip(item.title+" "+item.description).toLowerCase();
         if (!KEYWORDS.some(k=>haystack.includes(k))) continue;
         const id = await hash(item.link || item.title);
         if (await env.RADAR_KV.get("seen:"+id)) continue;

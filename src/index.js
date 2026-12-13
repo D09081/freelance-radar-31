@@ -64,12 +64,29 @@ async function handleUpdate(update, env) {
   if (update.callback_query) {
     const callback = update.callback_query;
     const chatId = String(callback.message?.chat?.id || "");
-    const [kind, categoryRaw, pageRaw] = String(callback.data || "").split("|");
+    const [kind, valueRaw, pageRaw] = String(callback.data || "").split("|");
     if (kind === "page" && chatId) {
-      const category = categoryRaw === "all" ? null : categoryRaw;
+      const category = valueRaw === "all" ? null : valueRaw;
       const page = Math.max(1, Number.parseInt(pageRaw || "1", 10) || 1);
       await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
       await sendFeed(env, chatId, category, page, callback.message.message_id);
+    } else if ((kind === "fav" || kind === "unfav") && chatId) {
+      const order = await findOrderByPrefix(env, valueRaw);
+      if (!order) await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Заказ уже недоступен."});
+      else {
+        const key = "favorite:"+chatId+":"+order.id;
+        if (kind === "fav") {
+          await env.RADAR_KV.put(key,"1",{expirationTtl:60*60*24*90});
+          await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"⭐ Сохранено в избранное"});
+        } else {
+          await env.RADAR_KV.delete(key);
+          await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Убрано из избранного"});
+        }
+      }
+    } else if (kind === "favpage" && chatId) {
+      const page = Math.max(1, Number.parseInt(valueRaw || "1", 10) || 1);
+      await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
+      await sendFavorites(env, chatId, page, callback.message.message_id);
     }
     return;
   }
@@ -79,7 +96,7 @@ async function handleUpdate(update, env) {
   const text = msg.text.trim();
   const isAdmin = !env.ADMIN_CHAT_ID || chatId === String(env.ADMIN_CHAT_ID);
   const [commandRaw, ...args] = text.split(" ").filter(Boolean);
-  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","❓ Помощь":"/help"};
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
@@ -88,6 +105,8 @@ async function handleUpdate(update, env) {
       (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра."),reply_markup:mainKeyboard()});
     return;
   }
+  if (command === "/favorites" || command === "/fav") { await sendFavorites(env, chatId, 1); return; }
+
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
       "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка.",reply_markup:mainKeyboard()});
@@ -123,6 +142,7 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const orders = all.slice((safePage-1)*pageSize,safePage*pageSize);
   const title = category ? CATEGORY_LABELS[category] : "📥 ВСЕ ЗАКАЗЫ";
   const pageKeyboard = [];
+  for (const order of orders) pageKeyboard.push([{text:"⭐ В избранное · "+String(order.title||"Заказ").slice(0,24),callback_data:"fav|"+String(order.id).slice(0,56)}]);
   if (pages > 1) {
     const row = [];
     if (safePage > 1) row.push({text:"⬅️ Назад",callback_data:"page|"+(category||"all")+"|"+(safePage-1)});
@@ -148,6 +168,44 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
     await tg(env,"sendMessage",payload);
   }
 }
+async function findOrderByPrefix(env, prefix) {
+  if (!prefix) return null;
+  const listed = await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:100});
+  const match = listed.keys.find(key=>key.name.slice(KEY_PREFIX.length).startsWith(prefix));
+  if (!match) return null;
+  const raw = await env.RADAR_KV.get(match.name);
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function sendFavorites(env, chatId, page, editMessageId = null) {
+  const prefix = "favorite:"+chatId+":";
+  const listed = await env.RADAR_KV.list({prefix,limit:100});
+  const orders = [];
+  for (const key of listed.keys) {
+    const id = key.name.slice(prefix.length);
+    const raw = await env.RADAR_KV.get(KEY_PREFIX+id);
+    if (raw) orders.push(JSON.parse(raw));
+  }
+  orders.sort((a,b)=>b.createdAt-a.createdAt);
+  const pageSize = 4;
+  const pages = Math.max(1,Math.ceil(orders.length/pageSize));
+  const safePage = Math.min(page,pages);
+  const current = orders.slice((safePage-1)*pageSize,safePage*pageSize);
+  const keyboard = current.map(order=>[{text:"🗑 Убрать · "+String(order.title||"Заказ").slice(0,24),callback_data:"unfav|"+String(order.id).slice(0,56)}]);
+  if (pages > 1) {
+    const row = [];
+    if (safePage > 1) row.push({text:"⬅️ Назад",callback_data:"favpage|"+(safePage-1)});
+    row.push({text:safePage+" / "+pages,callback_data:"favpage|"+safePage});
+    if (safePage < pages) row.push({text:"Вперёд ➡️",callback_data:"favpage|"+(safePage+1)});
+    keyboard.push(row);
+  }
+  const header = "⭐ ИЗБРАННОЕ\nСохранено: "+orders.length+" · Страница "+safePage+" из "+pages;
+  const body = current.length ? current.map((order,i)=>formatOrder(order,(safePage-1)*pageSize+i+1)).join("\n\n━━━━━━━━━━━━━━\n\n") : "Пока ничего не сохранено. Нажми «⭐ В избранное» под интересным заказом.";
+  const payload = {chat_id:chatId,text:header+"\n\n"+body,parse_mode:"HTML",disable_web_page_preview:true,reply_markup:keyboard.length?{inline_keyboard:keyboard}:mainKeyboard()};
+  if (editMessageId) { payload.message_id=editMessageId; await tg(env,"editMessageText",payload); }
+  else await tg(env,"sendMessage",payload);
+}
+
 async function scanFeeds(env) {
   if (!env.RADAR_KV || !env.RSS_FEEDS) return;
   const feeds = env.RSS_FEEDS.split(/\s*,\s*/).filter(Boolean);

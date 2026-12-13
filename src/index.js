@@ -88,16 +88,97 @@ async function verifyTelegramInitData(initData,botToken){
   try{return JSON.parse(params.get("user")||"null");}catch{return null;}
 }
 async function handleDashboardApi(request,env){
-  if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
   const initData=request.headers.get("X-Telegram-Init-Data")||"";
   const user=await verifyTelegramInitData(initData,env.BOT_TOKEN);
-  if(!user?.id)return json({ok:false,error:"Открой приложение через Telegram."},401);
+  if(!user?.id)return json({ok:false,error:"Telegram authorization failed. Close and reopen the Mini App from the bot menu."},401);
   if(env.ADMIN_CHAT_ID&&String(user.id)!==String(env.ADMIN_CHAT_ID))return json({ok:false,error:"Нет доступа к панели."},403);
   const chatId=String(user.id);
+  if(request.method==="POST"){
+    const body=await request.json().catch(()=>null);
+    if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
+    const id=String(body.orderId||"").slice(0,160);
+    const order=id?await getOrder(env,id):null;
+    const validOrder=!!order;
+    const profileKey=id?"client:"+chatId+":"+id:"";
+    let profile={};
+    if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
+    const action=String(body.action||"");
+    if(["status","profile","finance","note","favorite","reminder"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+    if(action==="status"){
+      const status=String(body.status||"");
+      if(!CRM_STAGES.includes(status))return json({ok:false,error:"Неизвестный этап сделки."},400);
+      await env.RADAR_KV.put("status:"+chatId+":"+id,status,{expirationTtl:60*60*24*180});
+      return json({ok:true,status,statusLabel:CRM_LABELS[status]});
+    }
+    if(action==="profile"){
+      for(const field of ["name","contact","budget","deadline"])profile[field]=String(body[field]||"").trim().slice(0,300);
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,profile});
+    }
+    if(action==="finance"){
+      const amount=Number(body.amount),received=Number(body.received),expenses=Number(body.expenses);
+      if([amount,received,expenses].some(x=>!Number.isFinite(x)||x<0||x>1000000000))return json({ok:false,error:"Проверь суммы: нужны неотрицательные числа."},400);
+      profile.finance={amount,received,expenses,updatedAt:Date.now()};
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,finance:profile.finance,balance:Math.max(0,amount-received),profit:received-expenses,expectedProfit:amount-expenses});
+    }
+    if(action==="note"){
+      const note=String(body.note||"").trim().slice(0,2000);
+      if(!note)return json({ok:false,error:"Заметка не может быть пустой."},400);
+      await env.RADAR_KV.put("note:"+chatId+":"+id,note,{expirationTtl:60*60*24*180});
+      return json({ok:true,note});
+    }
+    if(action==="favorite"){
+      const key="favorite:"+chatId+":"+id;
+      if(body.enabled)await env.RADAR_KV.put(key,"1",{expirationTtl:60*60*24*90});
+      else await env.RADAR_KV.delete(key);
+      return json({ok:true,enabled:!!body.enabled});
+    }
+    if(action==="reminder"){
+      const dueAt=Number(body.dueAt),note=String(body.note||"Связаться с клиентом").trim().slice(0,300);
+      if(!Number.isFinite(dueAt)||dueAt<Date.now()-60000||dueAt>Date.now()+366*86400000)return json({ok:false,error:"Укажи корректную дату напоминания в пределах года."},400);
+      await env.RADAR_KV.put("reminder:"+chatId+":"+id,JSON.stringify({chatId,orderId:id,dueAt,note}),{expirationTtl:60*60*24*366});
+      return json({ok:true,dueAt,note});
+    }
+    if(action==="threshold"){
+      const value=Number(body.value);
+      if(!Number.isInteger(value)||value<50||value>95)return json({ok:false,error:"Порог должен быть от 50 до 95."},400);
+      await env.RADAR_KV.put("settings:alert_threshold",String(value));
+      return json({ok:true,value});
+    }
+    if(action==="source_add"||action==="source_toggle"||action==="source_delete"){
+      const cfg=await getSources(env);
+      if(action==="source_add"){
+        const type=body.type==="rss"?"rss":"channel",value=String(body.value||"").trim();
+        if(type==="rss"&&!isHttpUrl(value))return json({ok:false,error:"Нужна корректная ссылка http(s)."},400);
+        const normalized=type==="channel"?value.replace(/^@/,""):"";
+        if(type==="channel"&&!/^[a-zA-Z0-9_]{5,32}$/.test(normalized))return json({ok:false,error:"Некорректный username канала."},400);
+        const list=type==="rss"?cfg.rss:cfg.channels,entry=type==="rss"?value:normalized;
+        if(!list.includes(entry))list.push(entry);
+      }else{
+        const type=body.type==="rss"?"rss":"channel",value=String(body.value||"");
+        const list=type==="rss"?cfg.rss:cfg.channels;
+        const entry=type==="channel"?value.replace(/^@/,""):value;
+        if(action==="source_delete"){
+          if(!list.includes(entry))return json({ok:false,error:"Источник не найден."},404);
+          if(type==="rss")cfg.rss=cfg.rss.filter(x=>x!==entry);else cfg.channels=cfg.channels.filter(x=>x!==entry);
+          cfg.paused=(cfg.paused||[]).filter(x=>x!==type+":"+entry);
+        }else{
+          const key=type+":"+entry;
+          cfg.paused=cfg.paused||[];
+          cfg.paused=cfg.paused.includes(key)?cfg.paused.filter(x=>x!==key):[...cfg.paused,key];
+        }
+      }
+      await putSources(env,cfg);
+      return json({ok:true,sources:cfg});
+    }
+    return json({ok:false,error:"Неизвестное действие."},400);
+  }
+  if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
   const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
-  let crmCount=0,received=0,expenses=0;
+  let crmCount=0,received=0,expenses=0,dealAmount=0;
   for(const item of listed.keys){
     const raw=await env.RADAR_KV.get(item.name);
     if(!raw)continue;
@@ -107,27 +188,42 @@ async function handleDashboardApi(request,env){
     const profileRaw=await env.RADAR_KV.get("client:"+chatId+":"+order.id);
     let profile={};try{profile=profileRaw?JSON.parse(profileRaw):{};}catch{}
     const finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{};
-    received+=Number(finance.received||0);
-    expenses+=Number(finance.expenses||0);
+    const favorite=!!(await env.RADAR_KV.get("favorite:"+chatId+":"+order.id));
+    const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
+    const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
+    let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
+    received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);
     const category=classify(order.title||"",order.description||"");
     orders.push({
       id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
-      description:strip(order.description||"").slice(0,1200),url:isHttpUrl(order.url)?order.url:"",
+      description:strip(order.description||"").slice(0,1800),url:isHttpUrl(order.url)?order.url:"",
       source:String(order.source||"Не указан").slice(0,100),createdAt:Number(order.createdAt||0),
       score:scoreOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
-      status:status||"",statusLabel:CRM_LABELS[status]||"",
+      status:status||"",statusLabel:CRM_LABELS[status]||"",favorite,
       clientName:String(profile.name||""),clientContact:String(profile.contact||""),
-      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0)
+      clientBudget:String(profile.budget||""),deadline:String(profile.deadline||""),
+      history:Array.isArray(profile.history)?profile.history.slice(-12):[],note:String(note||""),
+      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),
+      balance:Math.max(0,Number(finance.amount||0)-Number(finance.received||0)),
+      profit:Number(finance.received||0)-Number(finance.expenses||0),reminder
     });
   }
   orders.sort((a,b)=>b.createdAt-a.createdAt);
   const totalStat=Number(await env.RADAR_KV.get("stats:total")||0);
   const reminderKeys=await env.RADAR_KV.list({prefix:"reminder:"+chatId+":",limit:1000});
   const favorites=await env.RADAR_KV.list({prefix:"favorite:"+chatId+":",limit:1000});
+  const sources=await getSources(env);
+  const threshold=await getAlertThreshold(env);
+  const sourceQualityKeys=await env.RADAR_KV.list({prefix:"stats:source_quality:",limit:100});
+  const sourceQuality=[];
+  for(const item of sourceQualityKeys.keys){let data={};try{data=JSON.parse(await env.RADAR_KV.get(item.name)||"{}");}catch{}const count=Number(data.count||0);sourceQuality.push({name:decodeURIComponent(item.name.slice("stats:source_quality:".length)),count,promising:Number(data.promising||0),average:count?Math.round(Number(data.scoreTotal||0)/count):0,rate:count?Math.round(Number(data.promising||0)/count*100):0});}
+  sourceQuality.sort((a,b)=>b.rate-a.rate||b.count-a.count);
+  const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
+  const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
   return json({ok:true,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
-    totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,profit:received-expenses,
-    reminders:reminderKeys.keys.length,favorites:favorites.keys.length
-  },stages,orders:orders.slice(0,100),generatedAt:Date.now()});
+    totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,profit:received-expenses,
+    reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
+  },stages,orders:orders.slice(0,500),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

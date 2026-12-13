@@ -103,7 +103,7 @@ async function handleDashboardApi(request,env){
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
     const action=String(body.action||"");
-    if(["status","profile","finance","note","history_add","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+    if(["status","profile","finance","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
       if(!CRM_STAGES.includes(status))return json({ok:false,error:"Неизвестный этап сделки."},400);
@@ -136,6 +136,23 @@ async function handleDashboardApi(request,env){
       profile.history=profile.history.slice(-30);
       await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
       return json({ok:true,history:profile.history});
+    }
+    if(action==="history_edit"||action==="history_delete"){
+      profile.history=Array.isArray(profile.history)?profile.history:[];
+      const event=profile.history.find(x=>x.id===String(body.eventId||""));
+      if(!event)return json({ok:false,error:"Запись истории не найдена."},404);
+      if(action==="history_delete")profile.history=profile.history.filter(x=>x.id!==event.id);
+      else{
+        const value=String(body.text||"").trim().slice(0,1000);
+        if(!value)return json({ok:false,error:"Текст записи не может быть пустым."},400);
+        event.text=value;event.editedAt=Date.now();
+      }
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,history:profile.history});
+    }
+    if(action==="note_delete"){
+      await env.RADAR_KV.delete("note:"+chatId+":"+id);
+      return json({ok:true});
     }
     if(action==="reminder_delete"){
       await env.RADAR_KV.delete("reminder:"+chatId+":"+id);

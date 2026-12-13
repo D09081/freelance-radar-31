@@ -84,6 +84,15 @@ async function handleUpdate(update, env) {
       const cfg=await getSources(env), list=type==="rss"?cfg.rss:cfg.channels, index=Number.parseInt(indexRaw,10);
       if(Number.isInteger(index)&&list[index]!==undefined){const removed=list.splice(index,1)[0];await putSources(env,cfg);await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник удалён: "+removed});await sendSources(env,chatId,callback.message.message_id);}
       else await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник уже удалён."});
+    } else if (kind === "st" && chatId) {
+      const order=await findOrderByPrefix(env,pageRaw||"");
+      const allowed=["new","sent","replied","discussion","closed"];
+      if(!order||!allowed.includes(valueRaw)) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Не удалось обновить статус."});
+      else {
+        const labels={new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",closed:"Закрыт"};
+        await env.RADAR_KV.put("status:"+chatId+":"+order.id,valueRaw,{expirationTtl:60*60*24*180});
+        await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Статус: "+labels[valueRaw]});
+      }
     } else if (kind === "pitch" && chatId) {
       const order = await findOrderByPrefix(env, valueRaw);
       if (!order) {
@@ -153,7 +162,7 @@ async function handleUpdate(update, env) {
     }
     await sendSources(env,chatId);return;
   }
-  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","❓ Помощь":"/help"};
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","📌 Мои заявки":"/pipeline","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
@@ -166,6 +175,7 @@ async function handleUpdate(update, env) {
   if (command === "/stats" && isAdmin) { await sendStats(env,chatId); return; }
   if (command === "/settings" && isAdmin) { await sendSettings(env,chatId); return; }
   if (command === "/favorites" || command === "/fav") { await sendFavorites(env, chatId, 1); return; }
+  if (command === "/pipeline") { await sendPipeline(env,chatId); return; }
   if (command === "/top") { await sendTopOrders(env, chatId, 1); return; }
 
   if (command === "/help") {
@@ -221,7 +231,7 @@ async function sendFeed(env, chatId, category, page, editMessageId = null) {
   const ids=[];
   if(orders.length){
     for(let i=0;i<orders.length;i++){
-      const sent=await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(orders[i].id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(orders[i].id).slice(0,56)}]]}});
+      const sent=await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(safePage-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(orders[i].id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(orders[i].id).slice(0,56)}],[{text:"📨 Отправил",callback_data:"st|sent|"+String(orders[i].id).slice(0,36)},{text:"💬 Ответили",callback_data:"st|replied|"+String(orders[i].id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(orders[i].id).slice(0,36)}]]}});
       if(sent.result?.message_id)ids.push(sent.result.message_id);
     }
   }else{const sent=await tg(env,"sendMessage",{chat_id:chatId,text:"Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут."});if(sent.result?.message_id)ids.push(sent.result.message_id);}
@@ -277,7 +287,7 @@ async function sendTopOrders(env, chatId, page, editMessageId = null) {
         reply_markup:{inline_keyboard:[[
           {text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},
           {text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}
-        ]]}
+        ],[{text:"📨 Отправил",callback_data:"st|sent|"+String(order.id).slice(0,36)},{text:"💬 Ответили",callback_data:"st|replied|"+String(order.id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(order.id).slice(0,36)}]]}
       });
       if(sent.result?.message_id)ids.push(sent.result.message_id);
     }
@@ -326,6 +336,26 @@ function getScoreReasons(order={}) {
   if(/бесплатно|за отзыв|без оплаты|тестовое задание|без бюджета|нет бюджета|за процент|бартер/i.test(text))reasons.push("⚠️ Есть риск неоплачиваемой работы");
   if(!reasons.length)reasons.push("Есть совпадение по тематике проекта");
   return reasons.slice(0,5);
+}
+
+async function sendPipeline(env,chatId) {
+  const orders=await getRecent(env,100);
+  const labels={new:"Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"🏁 Закрыт"};
+  const groups={sent:[],replied:[],discussion:[],closed:[]};
+  for(const order of orders){
+    const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id)||"new";
+    if(groups[status])groups[status].push(order);
+  }
+  const lines=["📌 <b>МОИ ЗАЯВКИ</b>","Отмечай кнопками под заказами, на каком этапе находится общение.",""];
+  for(const status of ["sent","replied","discussion","closed"]){
+    lines.push("<b>"+labels[status]+": "+groups[status].length+"</b>");
+    for(const order of groups[status].slice(0,8)){
+      lines.push("• "+escapeHtml(String(order.title||"Без названия").slice(0,100))+" — <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>");
+    }
+    lines.push("");
+  }
+  if(!groups.sent.length&&!groups.replied.length&&!groups.discussion.length&&!groups.closed.length)lines.push("Пока нет заявок с установленным статусом. Открой «Топ-заказы» и отмечай результат общения кнопками под карточками.");
+  await tg(env,"sendMessage",{chat_id:chatId,text:lines.join("\n"),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:mainKeyboard()});
 }
 
 async function sendFavorites(env, chatId, page, editMessageId = null) {
@@ -407,7 +437,7 @@ async function scanFeeds(env){
             text:alertText,
             parse_mode:"HTML",
             disable_web_page_preview:true,
-            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}],[{text:"📨 Отправил",callback_data:"st|sent|"+String(order.id).slice(0,36)},{text:"💬 Ответили",callback_data:"st|replied|"+String(order.id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(order.id).slice(0,36)}]]}
           });
         }
       }
@@ -449,7 +479,7 @@ async function scanFeeds(env){
           await tg(env,"sendMessage",{
             chat_id:env.ADMIN_CHAT_ID,text:alertText,parse_mode:"HTML",
             disable_web_page_preview:true,
-            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}
+            reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}],[{text:"📨 Отправил",callback_data:"st|sent|"+String(order.id).slice(0,36)},{text:"💬 Ответили",callback_data:"st|replied|"+String(order.id).slice(0,36)},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+String(order.id).slice(0,36)}]]}
           });
         }
       }
@@ -684,7 +714,7 @@ function generatePitch(order={}) {
 }
 
 function mainKeyboard() {
-  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"🧩 Источники"},{text:"📊 Статистика"}],[{text:"⚙️ Настройки"},{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
+  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"🧩 Источники"},{text:"📊 Статистика"}],[{text:"⚙️ Настройки"},{text:"📌 Мои заявки"}],[{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
 }
 
 async function incrementStat(env,key,amount=1){const storageKey="stats:"+key;const current=Number(await env.RADAR_KV.get(storageKey)||0);await env.RADAR_KV.put(storageKey,String(current+amount));}

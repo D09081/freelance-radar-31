@@ -53,8 +53,9 @@ export default {
     if (url.pathname === "/setup" && request.method === "GET") {
       if (!env.BOT_TOKEN) return json({ok:false,error:"BOT_TOKEN secret is missing"},500);
       const hook = `${url.origin}/webhook`;
-      const r = await tg(env, "setWebhook", {url:hook});
-      return json(r);
+      const webhook = await tg(env, "setWebhook", {url:hook});
+      const menu = await tg(env, "setChatMenuButton", {menu_button:{type:"web_app",text:"Открыть кабинет",web_app:{url:`${url.origin}/app`}}});
+      return json({ok:!!webhook?.ok&&!!menu?.ok,webhook,menu,dashboard:`${url.origin}/app`});
     }
     return json({ok:false,error:"Not found"},404);
   },

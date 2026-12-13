@@ -97,6 +97,15 @@ async function handleDashboardApi(request,env){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
+    if(action==="leads_save"){
+      if(!Array.isArray(body.leads)||body.leads.length>300)return json({ok:false,error:"Можно хранить не более 300 потенциальных клиентов."},400);
+      const statuses=["new","audited","prepared","contacted","replied","interested","client","rejected"],categories=["sites","bots","auto","other"],seen=new Set(),leads=[];
+      for(const item of body.leads){if(!item||typeof item!=="object")continue;const id=String(item.id||crypto.randomUUID()).slice(0,64),name=String(item.name||"").trim().slice(0,140);if(!name||seen.has(id))continue;
+        const cleanUrl=value=>{let v=String(value||"").trim().slice(0,500);if(!v)return "";try{const u=new URL(v);return ["http:","https:"].includes(u.protocol)?v:"";}catch{return "";}};
+        seen.add(id);leads.push({id,name,company:String(item.company||"").trim().slice(0,140),category:categories.includes(item.category)?item.category:"other",city:String(item.city||"").trim().slice(0,100),website:cleanUrl(item.website),contact:String(item.contact||"").trim().slice(0,200),sourceUrl:cleanUrl(item.sourceUrl),need:String(item.need||"").trim().slice(0,1000),notes:String(item.notes||"").trim().slice(0,3000),status:statuses.includes(item.status)?item.status:"new",createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
+      }
+      await env.RADAR_KV.put("leads:"+chatId,JSON.stringify(leads));return json({ok:true,leads});
+    }
     if(action==="pitch_templates_save"){
       if(!Array.isArray(body.templates)||body.templates.length>50)return json({ok:false,error:"Можно сохранить не более 50 шаблонов."},400);
       const templates=[],seen=new Set();
@@ -113,7 +122,7 @@ async function handleDashboardApi(request,env){
       return json({ok:true,templates});
     }
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -133,7 +142,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||key==="leads:"+chatId||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -358,10 +367,11 @@ async function handleDashboardApi(request,env){
   const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);
   let pitchTemplates=[];try{const rawTemplates=await env.RADAR_KV.get("pitchtemplates:"+chatId);pitchTemplates=rawTemplates?JSON.parse(rawTemplates):[];if(!Array.isArray(pitchTemplates))pitchTemplates=[];}catch{pitchTemplates=[];}
+  let leads=[];try{const rawLeads=await env.RADAR_KV.get("leads:"+chatId);leads=rawLeads?JSON.parse(rawLeads):[];if(!Array.isArray(leads))leads=[];}catch{leads=[];}
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),pitchTemplates,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),pitchTemplates,leads,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

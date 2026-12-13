@@ -51,7 +51,7 @@ button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .barrow{grid-template-columns:minmax(65px,80px) minmax(0,1fr) 22px;gap:6px;font-size:10px}
 .actions button{font-size:10px;padding:7px 8px}
 }
-.two,.orderdetail{grid-template-columns:1fr}.wrap{padding:15px 12px 60px}.metric{padding:13px}.metric .value{font-size:22px}.nav button{padding:9px 10px}.barrow{grid-template-columns:95px 1fr 25px}}
+
 </style></head><body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Рабочий кабинет</h1></div></div><div class="pill" id="connection">ПОДКЛЮЧЕНИЕ</div></header>
 <div class="split"><div><h2 id="pageTitle">Главная</h2><p class="sub" id="updated">Загружаем данные…</p></div><button class="btn" onclick="loadData()">↻ Обновить</button></div>

@@ -65,8 +65,33 @@ function moscowDateParts(timestamp=Date.now()){
   const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
   return {date:values.year+"-"+values.month+"-"+values.day,hour:Number(values.hour),minute:Number(values.minute)};
 }
+function parseReminderInput(value){
+  const match=String(value||"").trim().match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})\\s+(\\d{2}):(\\d{2})(?:\\s*\\|\\s*(.*))?$/);
+  if(!match)return null;
+  const day=Number(match[1]),month=Number(match[2]),year=Number(match[3]),hour=Number(match[4]),minute=Number(match[5]);
+  if(month<1||month>12||day<1||day>31||hour>23||minute>59)return null;
+  const dueAt=Date.parse(year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0")+"T"+String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")+":00+03:00");
+  const date=new Date(dueAt);
+  if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return null;
+  return {dueAt,note:String(match[6]||"Связаться по заявке").trim().slice(0,300)||"Связаться по заявке"};
+}
+async function checkReminders(env,now=Date.now()){
+  const listed=await env.RADAR_KV.list({prefix:"reminder:",limit:1000});
+  for(const item of listed.keys){
+    const raw=await env.RADAR_KV.get(item.name);
+    if(!raw)continue;
+    let reminder;try{reminder=JSON.parse(raw);}catch{await env.RADAR_KV.delete(item.name);continue;}
+    if(Number(reminder.dueAt)>now)continue;
+    const order=await getOrder(env,reminder.orderId);
+    const title=order?String(order.title||"Заявка без названия"):"Заявка из Freelance Radar 31";
+    const url=order&&isHttpUrl(order.url)?"\n"+order.url:"";
+    const result=await tg(env,"sendMessage",{chat_id:reminder.chatId,text:"⏰ НАПОМИНАНИЕ О КЛИЕНТЕ\n\n📌 "+title+"\n📝 "+reminder.note+url,disable_web_page_preview:true,reply_markup:mainKeyboard()});
+    if(result?.ok)await env.RADAR_KV.delete(item.name);
+  }
+}
 async function runScheduledTasks(env,event){
   await scanFeeds(env);
+  await checkReminders(env,event?.scheduledTime||Date.now());
   const local=moscowDateParts(event?.scheduledTime||Date.now());
   if(local.hour===20&&local.minute<15)await sendDailyReport(env,local.date,true);
 }
@@ -150,6 +175,18 @@ async function handleUpdate(update, env) {
       const cfg=await getSources(env), list=type==="rss"?cfg.rss:cfg.channels, index=Number.parseInt(indexRaw,10);
       if(Number.isInteger(index)&&list[index]!==undefined){const removed=list.splice(index,1)[0];await putSources(env,cfg);await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник удалён: "+removed});await sendSources(env,chatId,callback.message.message_id);}
       else await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник уже удалён."});
+    } else if (kind === "remind" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
+      await env.RADAR_KV.put("pending-reminder:"+chatId,order.id,{expirationTtl:600});
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Жду дату и время."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"⏰ Когда напомнить? Отправь дату и время по Москве в формате ДД.ММ.ГГГГ ЧЧ:ММ | причина\nНапример: 15.12.2026 14:30 | Уточнить бюджет и сроки\nМожно /cancel для отмены."});
+    } else if (kind === "remind_del" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
+      await env.RADAR_KV.delete("reminder:"+chatId+":"+order.id);
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Напоминание удалено."});
+      await sendPipeline(env,chatId);
     } else if (kind === "note" && chatId) {
       const order=await findOrderByPrefix(env,valueRaw);
       if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
@@ -261,6 +298,19 @@ async function handleUpdate(update, env) {
     if(!note){await tg(env,"sendMessage",{chat_id:chatId,text:"Пустую заметку сохранить нельзя."});return;}
     await env.RADAR_KV.put("note:"+chatId+":"+pendingNote,note,{expirationTtl:60*60*24*180});
     await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Заметка сохранена."});
+    await sendPipeline(env,chatId);return;
+  }
+  const pendingReminder=await env.RADAR_KV.get("pending-reminder:"+chatId);
+  if(pendingReminder){
+    await env.RADAR_KV.delete("pending-reminder:"+chatId);
+    if(text==="/cancel"){await tg(env,"sendMessage",{chat_id:chatId,text:"Создание напоминания отменено."});return;}
+    const parsed=parseReminderInput(text);
+    if(!parsed){await tg(env,"sendMessage",{chat_id:chatId,text:"Не удалось разобрать дату. Используй формат ДД.ММ.ГГГГ ЧЧ:ММ | причина. Например: 15.12.2026 14:30 | Написать клиенту."});return;}
+    if(parsed.dueAt<=Date.now()||parsed.dueAt>Date.now()+365*24*60*60*1000){await tg(env,"sendMessage",{chat_id:chatId,text:"Укажи будущую дату — не позднее чем через год."});return;}
+    const order=await getOrder(env,pendingReminder);
+    if(!order){await tg(env,"sendMessage",{chat_id:chatId,text:"Заявка уже недоступна, напоминание не создано."});return;}
+    await env.RADAR_KV.put("reminder:"+chatId+":"+pendingReminder,JSON.stringify({chatId,orderId:pendingReminder,dueAt:parsed.dueAt,note:parsed.note}),{expirationTtl:60*60*24*366});
+    await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Напоминание установлено на "+new Date(parsed.dueAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" (МСК)."});
     await sendPipeline(env,chatId);return;
   }
   const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","📌 Мои заявки":"/pipeline","❓ Помощь":"/help"};
@@ -460,15 +510,18 @@ async function sendPipeline(env,chatId) {
       const date=order.createdAt?new Date(order.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"не указана";
       const link=isHttpUrl(order.url)?'<a href="'+escapeHtml(order.url)+'">Открыть исходную заявку ↗</a>':"Ссылка не указана";
       const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
+      const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
+      let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
       const shortId=String(order.id).slice(0,36);
       const buttons=[
         [{text:"🆕 Новый",callback_data:"st|new|"+shortId},{text:"📨 Отправил",callback_data:"st|sent|"+shortId}],
         [{text:"💬 Ответили",callback_data:"st|replied|"+shortId},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+shortId},{text:"🏁 Закрыт",callback_data:"st|closed|"+shortId}],
         [{text:note?"✏️ Изменить заметку":"📝 Добавить заметку",callback_data:"note|"+shortId},...(note?[{text:"🗑 Удалить заметку",callback_data:"note_del|"+shortId}]:[])],
+        [{text:reminder?"⏰ Изменить напоминание":"⏰ Напомнить",callback_data:"remind|"+shortId},...(reminder?[{text:"🗑 Удалить напоминание",callback_data:"remind_del|"+shortId}]:[])],
         [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+shortId}]
       ];
       await tg(env,"sendMessage",{chat_id:chatId,parse_mode:"HTML",disable_web_page_preview:true,
-        text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+(note?"\n\n🗒 <b>Моя заметка:</b>\n"+escapeHtml(note):"")+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
+        text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+(note?"\n\n🗒 <b>Моя заметка:</b>\n"+escapeHtml(note):"")+(reminder?"\n\n⏰ <b>Напоминание:</b> "+escapeHtml(new Date(reminder.dueAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}))+" МСК · "+escapeHtml(reminder.note):"")+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
         reply_markup:{inline_keyboard:buttons}});
     }
   }

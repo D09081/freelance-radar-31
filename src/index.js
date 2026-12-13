@@ -318,7 +318,7 @@ async function handleDashboardApi(request,env){
       id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
       description:strip(order.description||"").slice(0,1800),url:isHttpUrl(order.url)?order.url:"",
       source:String(order.source||"Не указан").slice(0,100),createdAt:Number(order.createdAt||0),
-      score:scoreOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
+      score:scoreOrder(order),fit:fitOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
       status:status||"",statusLabel:CRM_LABELS[status]||"",favorite,
       clientName:String(profile.name||""),clientContact:String(profile.contact||""),contactBookId:String(profile.contactBookId||""),
       clientBudget:String(profile.budget||""),deadline:String(profile.deadline||""),
@@ -1256,6 +1256,28 @@ function scoreOrder(order={}) {
   if(/обучение|курс|вакансия|резюме|зарплата|стажировка/i.test(title))score-=35;
   if(/внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|переведите деньги для начала/i.test(text))score-=40;
   return Math.max(0,Math.min(100,Math.round(score)));
+}
+
+
+function fitOrder(order={}) {
+  const title=strip(order.title||"").toLowerCase();
+  const description=strip(order.description||"").toLowerCase();
+  const text=title+" "+description;
+  const category=classify(title,description);
+  const terms={
+    sites:["лендинг","сайт под ключ","сайт-визитка","интернет-магазин","wordpress","tilda","webflow","адаптив","дизайн сайта","корпоративный сайт","доработка сайта","верстка"],
+    bots:["telegram бот","телеграм бот","чат-бот","чат бот","бот для бизнеса","telegram mini app","мини-приложение","уведомления","интеграция telegram","telegram web app","бот под ключ"],
+    auto:["автоматизация","интеграция api","webhook","парсер","парсинг","google sheets","crm","автоматизация excel","скрипт","обмен данными","автоматический сбор","интеграция"]
+  };
+  if(category==="other")return {score:0,label:"Нет точного совпадения",reasons:[]};
+  const found=terms[category].filter(term=>text.includes(term));
+  const titleHits=terms[category].filter(term=>title.includes(term));
+  let score=48+Math.min(28,found.length*8)+Math.min(16,titleHits.length*8);
+  if(/нужен|нужна|нужно|требуется|ищу исполнителя|заказать|создать|разработать|сделать|доработать|подключить|настроить/i.test(text))score+=8;
+  if(/бесплатно|за отзыв|без оплаты|без бюджета|бартер/i.test(text))score-=25;
+  score=Math.max(0,Math.min(100,score));
+  const label=score>=85?"Идеально подходит":score>=70?"Хорошее совпадение":score>=55?"Возможно подходит":"Слабое совпадение";
+  return {score,label,reasons:found.slice(0,4)};
 }
 
 function extractBudget(text="") {

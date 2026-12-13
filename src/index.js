@@ -77,7 +77,8 @@ function parseReminderInput(value){
   if(month<1||month>12||day<1||day>31||hour>23||minute>59)return null;
   const dueAt=Date.parse(year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0")+"T"+String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")+":00+03:00");
   const date=new Date(dueAt);
-  if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return null;
+  const moscowDate=new Date(dueAt+3*60*60*1000);
+  if(moscowDate.getUTCFullYear()!==year||moscowDate.getUTCMonth()!==month-1||moscowDate.getUTCDate()!==day)return null;
   return {dueAt,note:String(match[6]||"Связаться по заявке").trim().slice(0,300)||"Связаться по заявке"};
 }
 async function checkReminders(env,now=Date.now()){
@@ -307,14 +308,17 @@ async function handleUpdate(update, env) {
   }
   const pendingReminder=await env.RADAR_KV.get("pending-reminder:"+chatId);
   if(pendingReminder){
-    await env.RADAR_KV.delete("pending-reminder:"+chatId);
-    if(text==="/cancel"){await tg(env,"sendMessage",{chat_id:chatId,text:"Создание напоминания отменено."});return;}
+    if(text==="/cancel"){
+      await env.RADAR_KV.delete("pending-reminder:"+chatId);
+      await tg(env,"sendMessage",{chat_id:chatId,text:"Создание напоминания отменено."});return;
+    }
     const parsed=parseReminderInput(text);
-    if(!parsed){await tg(env,"sendMessage",{chat_id:chatId,text:"Не удалось разобрать дату. Используй формат ДД.ММ.ГГГГ ЧЧ:ММ | причина. Например: 15.12.2026 14:30 | Написать клиенту."});return;}
-    if(parsed.dueAt<=Date.now()||parsed.dueAt>Date.now()+365*24*60*60*1000){await tg(env,"sendMessage",{chat_id:chatId,text:"Укажи будущую дату — не позднее чем через год."});return;}
+    if(!parsed){await tg(env,"sendMessage",{chat_id:chatId,text:"Не удалось разобрать дату. Используй формат ДД.ММ.ГГГГ ЧЧ:ММ | причина. Например: 15.12.2026 14:30 | Написать клиенту. Можешь попробовать ещё раз или отправить /cancel."});return;}
+    if(parsed.dueAt<=Date.now()||parsed.dueAt>Date.now()+365*24*60*60*1000){await tg(env,"sendMessage",{chat_id:chatId,text:"Укажи будущую дату — не позднее чем через год. Можешь попробовать ещё раз или отправить /cancel."});return;}
     const order=await getOrder(env,pendingReminder);
-    if(!order){await tg(env,"sendMessage",{chat_id:chatId,text:"Заявка уже недоступна, напоминание не создано."});return;}
+    if(!order){await env.RADAR_KV.delete("pending-reminder:"+chatId);await tg(env,"sendMessage",{chat_id:chatId,text:"Заявка уже недоступна, напоминание не создано."});return;}
     await env.RADAR_KV.put("reminder:"+chatId+":"+pendingReminder,JSON.stringify({chatId,orderId:pendingReminder,dueAt:parsed.dueAt,note:parsed.note}),{expirationTtl:60*60*24*366});
+    await env.RADAR_KV.delete("pending-reminder:"+chatId);
     await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Напоминание установлено на "+new Date(parsed.dueAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" (МСК)."});
     await sendPipeline(env,chatId);return;
   }

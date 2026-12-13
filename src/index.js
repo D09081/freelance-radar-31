@@ -103,7 +103,7 @@ async function handleDashboardApi(request,env){
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
     const action=String(body.action||"");
-    if(["status","profile","finance","note","favorite","reminder"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+    if(["status","profile","finance","note","history_add","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
       if(!CRM_STAGES.includes(status))return json({ok:false,error:"Неизвестный этап сделки."},400);

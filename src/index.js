@@ -368,7 +368,7 @@ async function scanFeeds(env){
   const feeds=sources.rss;
   for (const feedUrl of feeds) {
     try {
-      const response = await fetch(feedUrl,{headers:{"user-agent":"FreelanceRadar31/1.0"}});
+      const response = await fetch(feedUrl,{headers:{"user-agent":"FreelanceRadar31/1.0"},signal:AbortSignal.timeout(12000)});
       if (!response.ok) continue;
       const xml = await response.text();
       const items = parseRss(xml).slice(0,MAX_FEED_ITEMS);
@@ -376,10 +376,10 @@ async function scanFeeds(env){
         const description = strip(item.description).slice(0,500);
         if (!isRelevantOrder(item.title, description, item.link)) continue;
         const id = await hash(item.link || item.title);
-        if (await env.RADAR_KV.get("seen:"+id)) continue;
+        if (await isDuplicateOrder(env,item.title,description,id)) continue;
         const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
-        await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
+        await markOrderSeen(env,item.title,description,id);
         const score = scoreOrder(order);
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= 75) {
@@ -406,7 +406,8 @@ async function scanFeeds(env){
   for (const username of channels) {
     try {
       const response = await fetch("https://t.me/s/"+encodeURIComponent(username), {
-        headers: {"user-agent":"Mozilla/5.0 (compatible; FreelanceRadar31/1.0)"}
+        headers: {"user-agent":"Mozilla/5.0 (compatible; FreelanceRadar31/1.0)"},
+        signal: AbortSignal.timeout(12000)
       });
       if (!response.ok) continue;
       const html = await response.text();
@@ -415,14 +416,14 @@ async function scanFeeds(env){
         const description = strip(item.description).slice(0,500);
         if (!isRelevantOrder(item.title,description,item.link)) continue;
         const id = await hash(item.link || item.title);
-        if (await env.RADAR_KV.get("seen:"+id)) continue;
+        if (await isDuplicateOrder(env,item.title,description,id)) continue;
         const order = {
           id,title:item.title,url:item.link,description,
           source:"Telegram @"+username,
           category:classify(item.title,description),createdAt:Date.now()
         };
         await saveOrder(env,order);
-        await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
+        await markOrderSeen(env,item.title,description,id);
         const score=scoreOrder(order);
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score>=75) {
           const alertText="🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
@@ -484,6 +485,36 @@ async function hash(s) {
 async function saveOrder(env,order) {
   await env.RADAR_KV.put(KEY_PREFIX+order.id,JSON.stringify(order),{expirationTtl:60*60*24*30});
   await env.RADAR_KV.put("recent:"+order.id,String(order.createdAt),{expirationTtl:60*60*24*30});
+}
+
+function normalizeFingerprint(value="") {
+  return strip(value).toLowerCase()
+    .replace(/https?:\\/\\/\\S+/g," ")
+    .replace(/[^a-zа-яё0-9]+/gi," ")
+    .replace(/\\s+/g," ")
+    .trim()
+    .slice(0,180);
+}
+
+async function orderFingerprint(title,description) {
+  const cleanTitle=normalizeFingerprint(title);
+  const cleanDescription=normalizeFingerprint(description).slice(0,100);
+  return hash(cleanTitle+"|"+cleanDescription);
+}
+
+async function isDuplicateOrder(env,title,description,linkId) {
+  if(await env.RADAR_KV.get("seen:"+linkId))return true;
+  const fingerprint=await orderFingerprint(title,description);
+  return !!(await env.RADAR_KV.get("seen:fingerprint:"+fingerprint));
+}
+
+async function markOrderSeen(env,title,description,linkId) {
+  const ttl=60*60*24*60;
+  const fingerprint=await orderFingerprint(title,description);
+  await Promise.all([
+    env.RADAR_KV.put("seen:"+linkId,"1",{expirationTtl:ttl}),
+    env.RADAR_KV.put("seen:fingerprint:"+fingerprint,"1",{expirationTtl:ttl})
+  ]);
 }
 async function getRecent(env,limit) {
   const listed = await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:100});

@@ -61,13 +61,13 @@ async function handleUpdate(update, env) {
 
   if (command === "/start") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "Привет! Я Freelance Radar 31.\\n\\nСобираю проекты на сайты, Telegram-ботов и автоматизацию.\\n\\n/feed — все заказы\\n/sites — сайты\\n/bots — боты\\n/auto — автоматизация\\n/help — помощь" +
-      (isAdmin ? "\\n\\nДоступ администратора активен." : "\\n\\nРежим просмотра.")});
+      "Привет! Я Freelance Radar 31.\n\nСобираю проекты на сайты, Telegram-ботов и автоматизацию.\n\n/feed — все заказы\n/sites — сайты\n/bots — боты\n/auto — автоматизация\n/help — помощь" +
+      (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра.")});
     return;
   }
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "КОМАНДЫ\\n\\n/feed [страница] — все заказы\\n/sites [страница] — сайты\\n/bots [страница] — Telegram-боты\\n/auto [страница] — автоматизация и скрипты\\n/add Название | URL | описание — добавить заказ (админ)\\n\\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка."});
+      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка."});
     return;
   }
 
@@ -84,7 +84,7 @@ async function handleUpdate(update, env) {
       await tg(env,"sendMessage",{chat_id:chatId,text:all.length ? "На этой странице заказов нет. Всего страниц: "+pages : "Пока нет подходящих заказов. Проверка источников выполняется каждые 15 минут."});
       return;
     }
-    await tg(env,"sendMessage",{chat_id:chatId,text:title+"\\nНайдено: "+all.length+" · Страница "+page+" из "+pages});
+    await tg(env,"sendMessage",{chat_id:chatId,text:title+"\nНайдено: "+all.length+" · Страница "+page+" из "+pages});
     for (let i=0;i<orders.length;i++) {
       await tg(env,"sendMessage",{chat_id:chatId,text:formatOrder(orders[i],(page-1)*pageSize+i+1),parse_mode:"HTML",disable_web_page_preview:true});
     }
@@ -194,12 +194,12 @@ function formatOrder(o,n) {
   const safeId = escapeHtml(o.id || "нет");
   const link = /^https?:\\/\\//i.test(o.url || "") ? '<a href="'+escapeHtml(o.url)+'">Открыть заказ ↗</a>' : "Ссылка не указана";
   const date = o.createdAt ? new Date(o.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}) : "не указана";
-  return "<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\\n\\n"+
-    "📌 <b>"+safeTitle+"</b>\\n\\n"+
-    "📝 <b>Описание</b>\\n"+safeDescription+"\\n\\n"+
-    "🌍 <b>Источник:</b> "+safeSource+"\\n"+
-    "🆔 <b>ID:</b> <code>"+safeId+"</code>\\n"+
-    "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\\n\\n"+
+  return "<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\n\n"+
+    "📌 <b>"+safeTitle+"</b>\n\n"+
+    "📝 <b>Описание</b>\n"+safeDescription+"\n\n"+
+    "🌍 <b>Источник:</b> "+safeSource+"\n"+
+    "🆔 <b>ID:</b> <code>"+safeId+"</code>\n"+
+    "🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n\n"+
     "🔗 "+link;
 }
 

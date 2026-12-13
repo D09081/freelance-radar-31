@@ -103,7 +103,7 @@ async function handleDashboardApi(request,env){
     let profile={};
     if(validOrder){try{profile=JSON.parse(await env.RADAR_KV.get(profileKey)||"{}");}catch{}}
     const action=String(body.action||"");
-    if(["status","profile","finance","payment_add","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+    if(["status","profile","finance","payment_add","payment_edit","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
       if(!CRM_STAGES.includes(status))return json({ok:false,error:"Неизвестный этап сделки."},400);
@@ -125,20 +125,17 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
       return json({ok:true,payment,finance:profile.finance});
     }
-    if(action==="payment_delete"){
-      profile.finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{amount:0,received:0,expenses:0};
-      profile.finance.payments=Array.isArray(profile.finance.payments)?profile.finance.payments:[];
-      const payment=profile.finance.payments.find(x=>x.id===String(body.paymentId||""));
-      if(!payment)return json({ok:false,error:"Платёж не найден."},404);
-      profile.finance.payments=profile.finance.payments.filter(x=>x.id!==payment.id);
-      profile.finance.received=Math.max(0,Number(profile.finance.received||0)-Number(payment.amount||0));
-      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
-      return json({ok:true,finance:profile.finance});
+    if(action==="payment_edit"||action==="payment_delete"){
+      profile.finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{amount:0,received:0,expenses:0};profile.finance.payments=Array.isArray(profile.finance.payments)?profile.finance.payments:[];
+      const payment=profile.finance.payments.find(x=>x.id===String(body.paymentId||""));if(!payment)return json({ok:false,error:"Платёж не найден."},404);
+      if(action==="payment_delete"){profile.finance.payments=profile.finance.payments.filter(x=>x.id!==payment.id);profile.finance.received=Math.max(0,Number(profile.finance.received||0)-Number(payment.amount||0));}
+      else{const amount=Number(body.amount),date=Number(body.date),note=String(body.note||"").trim().slice(0,300);if(!Number.isFinite(amount)||amount<=0||amount>1000000000||!Number.isFinite(date)||date>Date.now()+86400000||date<0)return json({ok:false,error:"Проверь сумму и дату платежа."},400);profile.finance.received=Math.max(0,Number(profile.finance.received||0)-Number(payment.amount||0)+amount);payment.amount=amount;payment.date=date;payment.note=note||"Оплата по сделке";payment.editedAt=Date.now();}
+      profile.finance.updatedAt=Date.now();await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});return json({ok:true,finance:profile.finance});
     }
     if(action==="finance"){
       const amount=Number(body.amount),received=Number(body.received),expenses=Number(body.expenses);
       if([amount,received,expenses].some(x=>!Number.isFinite(x)||x<0||x>1000000000))return json({ok:false,error:"Проверь суммы: нужны неотрицательные числа."},400);
-      profile.finance={amount,received,expenses,updatedAt:Date.now()};
+      profile.finance={...profile.finance,amount,received,expenses,updatedAt:Date.now(),payments:Array.isArray(profile.finance?.payments)?profile.finance.payments:[]};
       await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
       return json({ok:true,finance:profile.finance,balance:Math.max(0,amount-received),profit:received-expenses,expectedProfit:amount-expenses});
     }
@@ -229,6 +226,7 @@ async function handleDashboardApi(request,env){
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
   let crmCount=0,received=0,expenses=0,dealAmount=0,balance=0,expectedProfit=0;
+  const monthlyMap=new Map();const monthKey=ts=>moscowDateParts(Number(ts)||Date.now()).date.slice(0,7);const ensureMonth=k=>{if(!monthlyMap.has(k))monthlyMap.set(k,{month:k,received:0,expenses:0,payments:0});return monthlyMap.get(k);};
   for(const item of listed.keys){
     const raw=await env.RADAR_KV.get(item.name);
     if(!raw)continue;
@@ -242,7 +240,7 @@ async function handleDashboardApi(request,env){
     const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
     const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
     let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
-    received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);balance+=Math.max(0,Number(finance.amount||0)-Number(finance.received||0));expectedProfit+=Number(finance.amount||0)-Number(finance.expenses||0);
+    received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);balance+=Math.max(0,Number(finance.amount||0)-Number(finance.received||0));expectedProfit+=Number(finance.amount||0)-Number(finance.expenses||0);for(const payment of (Array.isArray(finance.payments)?finance.payments:[])){const m=ensureMonth(monthKey(payment.date));m.received+=Number(payment.amount||0);m.payments++;}if(Number(finance.expenses||0))ensureMonth(monthKey(finance.updatedAt)).expenses+=Number(finance.expenses||0);
     const category=classify(order.title||"",order.description||"");
     orders.push({
       id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
@@ -273,7 +271,7 @@ async function handleDashboardApi(request,env){
   return json({ok:true,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:{threshold},generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

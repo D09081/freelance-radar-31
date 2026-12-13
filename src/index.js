@@ -65,8 +65,13 @@ function moscowDateParts(timestamp=Date.now()){
   const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
   return {date:values.year+"-"+values.month+"-"+values.day,hour:Number(values.hour),minute:Number(values.minute)};
 }
+async function getOrder(env,id){
+  const raw=await env.RADAR_KV.get(KEY_PREFIX+id);
+  if(!raw)return null;
+  try{return JSON.parse(raw);}catch{return null;}
+}
 function parseReminderInput(value){
-  const match=String(value||"").trim().match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})\\s+(\\d{2}):(\\d{2})(?:\\s*\\|\\s*(.*))?$/);
+  const match=String(value||"").trim().match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})(?:\s*\|\s*(.*))?$/);
   if(!match)return null;
   const day=Number(match[1]),month=Number(match[2]),year=Number(match[3]),hour=Number(match[4]),minute=Number(match[5]);
   if(month<1||month>12||day<1||day>31||hour>23||minute>59)return null;

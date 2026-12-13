@@ -265,7 +265,7 @@ async function handleDashboardApi(request,env){
       clientName:String(profile.name||""),clientContact:String(profile.contact||""),
       clientBudget:String(profile.budget||""),deadline:String(profile.deadline||""),
       history:Array.isArray(profile.history)?profile.history.slice(-12):[],note:String(note||""),
-      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),payments:Array.isArray(finance.payments)?finance.payments:[],
+      dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),financeUpdatedAt:Number(finance.updatedAt||0),payments:Array.isArray(finance.payments)?finance.payments:[],
       balance:Math.max(0,Number(finance.amount||0)-Number(finance.received||0)),
       profit:Number(finance.received||0)-Number(finance.expenses||0),reminder
     });

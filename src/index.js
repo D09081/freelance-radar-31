@@ -96,6 +96,37 @@ async function handleDashboardApi(request,env){
   if(request.method==="POST"){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
+    const action=String(body.action||"");
+    if(action==="backup_export"){
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold"];
+      const keys=new Map();
+      for(const prefix of prefixes){
+        let cursor;
+        do{
+          const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
+          for(const item of page.keys)keys.set(item.name,true);
+          cursor=page.list_complete?null:page.cursor;
+        }while(cursor);
+      }
+      const entries=[];
+      for(const key of keys.keys()){
+        const value=await env.RADAR_KV.get(key);
+        if(value!==null)entries.push({key,value});
+      }
+      return json({ok:true,backup:{format:"freelance-radar-31",version:1,createdAt:Date.now(),owner:chatId,entries}});
+    }
+    if(action==="backup_restore"){
+      const backup=body.backup;
+      if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
+      const allowed=key=>key.startsWith("order:")||["status:","client:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="settings:alert_threshold";
+      const seen=new Set(),entries=[];
+      for(const item of backup.entries){
+        if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
+        seen.add(item.key);entries.push(item);
+      }
+      for(let i=0;i<entries.length;i+=20)await Promise.all(entries.slice(i,i+20).map(item=>env.RADAR_KV.put(item.key,item.value)));
+      return json({ok:true,restored:entries.length,mode:"merge"});
+    }
     const id=String(body.orderId||"").slice(0,160);
     const order=id?await getOrder(env,id):null;
     const validOrder=!!order;

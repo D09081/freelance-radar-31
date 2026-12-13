@@ -81,6 +81,7 @@ async function handleUpdate(update, env) {
         } else {
           await env.RADAR_KV.delete(key);
           await tg(env, "answerCallbackQuery", {callback_query_id:callback.id,text:"Убрано из избранного"});
+          await sendFavorites(env, chatId, 1, callback.message.message_id);
         }
       }
     } else if (kind === "favpage" && chatId) {
@@ -323,7 +324,7 @@ function formatOrder(o,n) {
 }
 
 function mainKeyboard() {
-  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
+  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
 }
 
 async function tg(env,method,payload) {

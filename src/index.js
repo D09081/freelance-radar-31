@@ -256,9 +256,9 @@ async function scanFeeds(env) {
         const score = scoreOrder(order);
         // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
         if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= 75) {
-          const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\\n"+
-            "Оценка: <b>"+score+"/100</b>\\n"+
-            "Бот отобрал заявку как приоритетную.\\n\\n"+
+          const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\n"+
+            "Оценка: <b>"+score+"/100</b>\n"+
+            "Бот отобрал заявку как приоритетную.\n\n"+
             formatOrder(order);
           await tg(env,"sendMessage",{
             chat_id:env.ADMIN_CHAT_ID,

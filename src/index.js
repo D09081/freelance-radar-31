@@ -78,6 +78,17 @@ async function handleUpdate(update, env) {
       await env.RADAR_KV.put("pending-source:"+chatId,valueRaw);
       await tg(env,"answerCallbackQuery",{callback_query_id:callback.id});
       await tg(env,"sendMessage",{chat_id:chatId,text:valueRaw==="channel" ? "Отправь username публичного Telegram-канала, например @my_channel." : "Отправь полный RSS URL, начинающийся с https://"});
+    } else if (kind === "source_toggle" && chatId) {
+      if(env.ADMIN_CHAT_ID&&chatId!==String(env.ADMIN_CHAT_ID)){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Только для администратора."});return;}
+      const [type,indexRaw]=valueRaw.split(":");
+      const cfg=await getSources(env),index=Number.parseInt(indexRaw,10);
+      const list=type==="rss"?cfg.rss:type==="channel"?cfg.channels:null;
+      if(!list||!Number.isInteger(index)||!list[index]){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Источник не найден."});return;}
+      const id=type+":"+list[index],paused=cfg.paused.includes(id);
+      cfg.paused=paused?cfg.paused.filter(x=>x!==id):[...cfg.paused,id];
+      await putSources(env,cfg);
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:paused?"Источник включён.":"Источник приостановлен."});
+      await sendSources(env,chatId,callback.message.message_id);
     } else if (kind === "source_del" && chatId) {
       if (env.ADMIN_CHAT_ID && chatId !== String(env.ADMIN_CHAT_ID)) { await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Только для администратора."}); return; }
       const [type,indexRaw] = valueRaw.split(":");
@@ -405,21 +416,37 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
 
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
-  if(raw){try{const cfg=JSON.parse(raw);return{rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[]};}catch{}}
-  const cfg={rss:(env.RSS_FEEDS||"").split(/\s*,\s*/).filter(Boolean),channels:(env.TELEGRAM_CHANNELS||"freelancetg_dev,freelancetg_web,ad_unions").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean)};
+  if(raw){try{const cfg=JSON.parse(raw);return{rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};}catch{}}
+  const cfg={rss:(env.RSS_FEEDS||"").split(/\s*,\s*/).filter(Boolean),channels:(env.TELEGRAM_CHANNELS||"freelancetg_dev,freelancetg_web,ad_unions").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean),paused:[]};
   await putSources(env,cfg);return cfg;
 }
-async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify(cfg));}
+async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify({rss:cfg.rss||[],channels:cfg.channels||[],paused:cfg.paused||[]}));}
 async function sendSources(env,chatId,editMessageId=null){
-  const cfg=await getSources(env),lines=["🧩 ИСТОЧНИКИ","Управление источниками бота.","","📡 RSS-ленты:"],keyboard=[];
-  if(cfg.rss.length)cfg.rss.forEach((url,i)=>lines.push((i+1)+". "+url));else lines.push("Пока нет RSS-источников.");
+  const cfg=await getSources(env),lines=["🧩 ИСТОЧНИКИ","Управление источниками. Источники с низким качеством могут автоматически приостанавливаться.","","📡 RSS-ленты:"],keyboard=[];
+  if(cfg.rss.length)cfg.rss.forEach((url,i)=>{const paused=cfg.paused.includes("rss:"+url);lines.push((i+1)+". "+(paused?"⏸ ":"🟢 ")+url);keyboard.push([{text:(paused?"▶️ Включить RSS №":"⏸ Пауза RSS №")+(i+1),callback_data:"source_toggle|rss:"+i}]);});else lines.push("Пока нет RSS-источников.");
   lines.push("","📢 Telegram-каналы:");
-  if(cfg.channels.length)cfg.channels.forEach((name,i)=>lines.push((i+1)+". @"+name));else lines.push("Пока нет Telegram-каналов.");
+  if(cfg.channels.length)cfg.channels.forEach((name,i)=>{const paused=cfg.paused.includes("channel:"+name);lines.push((i+1)+". "+(paused?"⏸ ":"🟢 ")+"@"+name);keyboard.push([{text:(paused?"▶️ Включить @":"⏸ Пауза @")+name,callback_data:"source_toggle|channel:"+i}]);});else lines.push("Пока нет Telegram-каналов.");
   keyboard.push([{text:"➕ Добавить Telegram-канал",callback_data:"source_add|channel"}],[{text:"➕ Добавить RSS-ленту",callback_data:"source_add|rss"}]);
   cfg.channels.forEach((name,i)=>keyboard.push([{text:"🗑 Удалить @"+name,callback_data:"source_del|channel:"+i}]));
   cfg.rss.forEach((url,i)=>keyboard.push([{text:"🗑 Удалить RSS №"+(i+1),callback_data:"source_del|rss:"+i}]));
   const payload={chat_id:chatId,text:lines.join("\n"),disable_web_page_preview:true,reply_markup:{inline_keyboard:keyboard}};
   if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}else await tg(env,"sendMessage",payload);
+}
+async function maybePauseSource(env,kind,value,displayName){
+  const cfg=await getSources(env);
+  const sourceId=kind+":"+value;
+  if(cfg.paused.includes(sourceId))return false;
+  const raw=await env.RADAR_KV.get("stats:source_quality:"+encodeURIComponent(displayName));
+  if(!raw)return false;
+  let data;try{data=JSON.parse(raw);}catch{return false;}
+  const count=Number(data.count||0),promising=Number(data.promising||0);
+  if(count<15||promising/count>=0.15)return false;
+  cfg.paused.push(sourceId);
+  await putSources(env,cfg);
+  if(env.ADMIN_CHAT_ID&&env.BOT_TOKEN){
+    await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"⏸ Источник автоматически приостановлен из-за низкого качества.\n\n"+displayName+"\nЗаказов: "+count+"\nПерспективных: "+promising+" ("+Math.round(promising/count*100)+"%)\n\nМожно включить обратно в меню «🧩 Источники»."});
+  }
+  return true;
 }
 async function scanFeeds(env){
   if (!env.RADAR_KV) return;

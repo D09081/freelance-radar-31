@@ -193,6 +193,40 @@ async function handleUpdate(update, env) {
       await env.RADAR_KV.delete("reminder:"+chatId+":"+order.id);
       await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Напоминание удалено."});
       await sendPipeline(env,chatId);
+    } else if (kind === "client" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заявка уже недоступна."});return;}
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id});
+      await sendClientCard(env,chatId,order,callback.message.message_id);
+    } else if (kind === "client_edit" && chatId) {
+      const order=await findOrderByPrefix(env,pageRaw||"");
+      const fields=["name","contact","budget","deadline"];
+      if(!order||!fields.includes(valueRaw)){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Не удалось открыть поле."});return;}
+      await env.RADAR_KV.put("pending-client:"+chatId,JSON.stringify({orderId:order.id,action:"field",field:valueRaw}),{expirationTtl:600});
+      const prompts={name:"Как зовут клиента или какой у него ник? Отправь новое значение.",contact:"Отправь контакт клиента: Telegram, телефон или email.",budget:"Отправь согласованный бюджет, например 15000 ₽ или «не согласован».",deadline:"Отправь срок или дедлайн, например «до 20 декабря» или «не согласован»."};
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Жду новое значение."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"✏️ "+prompts[valueRaw]+"\n/cancel — отмена."});
+    } else if (kind === "client_add_event" && chatId) {
+      const order=await findOrderByPrefix(env,valueRaw);
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заявка уже недоступна."});return;}
+      await env.RADAR_KV.put("pending-client:"+chatId,JSON.stringify({orderId:order.id,action:"history_add"}),{expirationTtl:600});
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Жду запись."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"📝 Напиши, что произошло: например «Отправил предложение, ждём ответ» или «Обсудили бюджет 15 000 ₽». Запись добавится в историю с текущей датой.\n/cancel — отмена."});
+    } else if (kind === "client_event_edit" && chatId) {
+      const order=await findOrderByPrefix(env,pageRaw||"");
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заявка уже недоступна."});return;}
+      await env.RADAR_KV.put("pending-client:"+chatId,JSON.stringify({orderId:order.id,action:"history_edit",eventId:valueRaw}),{expirationTtl:600});
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Жду исправленную запись."});
+      await tg(env,"sendMessage",{chat_id:chatId,text:"✏️ Отправь исправленный текст записи в истории.\n/cancel — отмена."});
+    } else if (kind === "client_event_del" && chatId) {
+      const order=await findOrderByPrefix(env,pageRaw||"");
+      if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заявка уже недоступна."});return;}
+      const key="client:"+chatId+":"+order.id;
+      let profile={};try{profile=JSON.parse(await env.RADAR_KV.get(key)||"{}");}catch{}
+      profile.history=Array.isArray(profile.history)?profile.history.filter(event=>event.id!==valueRaw):[];
+      await env.RADAR_KV.put(key,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Запись удалена."});
+      await sendClientCard(env,chatId,order);
     } else if (kind === "note" && chatId) {
       const order=await findOrderByPrefix(env,valueRaw);
       if(!order){await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});return;}
@@ -295,6 +329,37 @@ async function handleUpdate(update, env) {
       await putSources(env,cfg);await tg(env,"sendMessage",{chat_id:chatId,text:"✅ RSS-источник добавлен."});
     }
     await sendSources(env,chatId);return;
+  }
+  const pendingClientRaw=await env.RADAR_KV.get("pending-client:"+chatId);
+  if(pendingClientRaw){
+    if(text==="/cancel"){await env.RADAR_KV.delete("pending-client:"+chatId);await tg(env,"sendMessage",{chat_id:chatId,text:"Изменение отменено."});return;}
+    let pending;try{pending=JSON.parse(pendingClientRaw);}catch{pending=null;}
+    if(!pending){await env.RADAR_KV.delete("pending-client:"+chatId);await tg(env,"sendMessage",{chat_id:chatId,text:"Не удалось определить действие. Попробуй ещё раз."});return;}
+    const order=await getOrder(env,pending.orderId);
+    if(!order){await env.RADAR_KV.delete("pending-client:"+chatId);await tg(env,"sendMessage",{chat_id:chatId,text:"Заявка уже недоступна."});return;}
+    const key="client:"+chatId+":"+pending.orderId;
+    let profile={};try{profile=JSON.parse(await env.RADAR_KV.get(key)||"{}");}catch{}
+    if(pending.action==="field"){
+      const value=text.slice(0,250).trim();
+      if(!value){await tg(env,"sendMessage",{chat_id:chatId,text:"Пустое значение не сохранено. Отправь текст или /cancel."});return;}
+      profile[pending.field]=value;
+    }else if(pending.action==="history_add"||pending.action==="history_edit"){
+      const value=text.slice(0,1000).trim();
+      if(!value){await tg(env,"sendMessage",{chat_id:chatId,text:"Пустую запись сохранить нельзя. Отправь текст или /cancel."});return;}
+      profile.history=Array.isArray(profile.history)?profile.history:[];
+      if(pending.action==="history_add"){
+        profile.history.push({id:Date.now().toString(36),at:Date.now(),text:value});
+        profile.history=profile.history.slice(-30);
+      }else{
+        const event=profile.history.find(item=>item.id===pending.eventId);
+        if(!event){await env.RADAR_KV.delete("pending-client:"+chatId);await tg(env,"sendMessage",{chat_id:chatId,text:"Запись уже удалена."});return;}
+        event.text=value;event.editedAt=Date.now();
+      }
+    }
+    await env.RADAR_KV.put(key,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+    await env.RADAR_KV.delete("pending-client:"+chatId);
+    await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Карточка клиента обновлена."});
+    await sendClientCard(env,chatId,order);return;
   }
   const pendingNote=await env.RADAR_KV.get("pending-note:"+chatId);
   if(pendingNote){
@@ -499,6 +564,33 @@ function getScoreReasons(order={}) {
   return reasons.slice(0,5);
 }
 
+async function sendClientCard(env,chatId,order,editMessageId=null){
+  const key="client:"+chatId+":"+order.id;
+  let profile={};try{profile=JSON.parse(await env.RADAR_KV.get(key)||"{}");}catch{}
+  const fields=[["name","Имя / ник"],["contact","Контакт"],["budget","Бюджет"],["deadline","Сроки"]];
+  const lines=["👤 <b>КАРТОЧКА КЛИЕНТА</b>","", "📌 <b>"+escapeHtml(String(order.title||"Заявка").slice(0,180))+"</b>"];
+  for(const [field,label] of fields)lines.push(label+": "+(profile[field]?escapeHtml(profile[field]):"<i>не заполнено</i>"));
+  lines.push("","🗂 <b>ИСТОРИЯ ОБЩЕНИЯ</b>");
+  const history=Array.isArray(profile.history)?profile.history:[];
+  if(history.length){
+    for(const event of history.slice(-10).reverse()){
+      const date=event.at?new Date(event.at).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"дата не указана";
+      lines.push("• <b>"+escapeHtml(date)+"</b>\n"+escapeHtml(event.text||""));
+    }
+  }else lines.push("<i>Пока записей нет.</i>");
+  const shortId=String(order.id).slice(0,36);
+  const keyboard=[
+    [{text:"✏️ Имя / ник",callback_data:"client_edit|name|"+shortId},{text:"📞 Контакт",callback_data:"client_edit|contact|"+shortId}],
+    [{text:"💰 Бюджет",callback_data:"client_edit|budget|"+shortId},{text:"📅 Сроки",callback_data:"client_edit|deadline|"+shortId}],
+    [{text:"➕ Записать событие",callback_data:"client_add_event|"+shortId}]
+  ];
+  for(const event of history.slice(-10).reverse()){
+    keyboard.push([{text:"✏️ Изменить запись · "+String(event.text||"").slice(0,18),callback_data:"client_event_edit|"+event.id+"|"+shortId},{text:"🗑 Удалить",callback_data:"client_event_del|"+event.id+"|"+shortId}]);
+  }
+  const payload={chat_id:chatId,text:lines.join("\n"),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:keyboard}};
+  if(editMessageId){payload.message_id=editMessageId;const result=await tg(env,"editMessageText",payload);if(!result?.ok){delete payload.message_id;await tg(env,"sendMessage",payload);}}
+  else await tg(env,"sendMessage",payload);
+}
 async function sendPipeline(env,chatId) {
   const orders=await getRecent(env,100);
   const labels={new:"🆕 Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"🏁 Закрыт"};
@@ -518,6 +610,8 @@ async function sendPipeline(env,chatId) {
       const source=escapeHtml(order.source||"Источник не указан");
       const date=order.createdAt?new Date(order.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}):"не указана";
       const link=isHttpUrl(order.url)?'<a href="'+escapeHtml(order.url)+'">Открыть исходную заявку ↗</a>':"Ссылка не указана";
+      const clientRaw=await env.RADAR_KV.get("client:"+chatId+":"+order.id);
+      let client={};try{client=clientRaw?JSON.parse(clientRaw):{};}catch{}
       const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
       const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
       let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
@@ -527,6 +621,7 @@ async function sendPipeline(env,chatId) {
         [{text:"💬 Ответили",callback_data:"st|replied|"+shortId},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+shortId},{text:"🏁 Закрыт",callback_data:"st|closed|"+shortId}],
         [{text:note?"✏️ Изменить заметку":"📝 Добавить заметку",callback_data:"note|"+shortId},...(note?[{text:"🗑 Удалить заметку",callback_data:"note_del|"+shortId}]:[])],
         [{text:reminder?"⏰ Изменить напоминание":"⏰ Напомнить",callback_data:"remind|"+shortId},...(reminder?[{text:"🗑 Удалить напоминание",callback_data:"remind_del|"+shortId}]:[])],
+        [{text:"👤 Карточка клиента"+(client.name?" · "+String(client.name).slice(0,18):""),callback_data:"client|"+shortId}],
         [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+shortId}]
       ];
       await tg(env,"sendMessage",{chat_id:chatId,parse_mode:"HTML",disable_web_page_preview:true,

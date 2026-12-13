@@ -489,9 +489,9 @@ async function saveOrder(env,order) {
 
 function normalizeFingerprint(value="") {
   return strip(value).toLowerCase()
-    .replace(/https?:\\/\\/\\S+/g," ")
+    .replace(/https?:\/\/\S+/g," ")
     .replace(/[^a-zа-яё0-9]+/gi," ")
-    .replace(/\\s+/g," ")
+    .replace(/\s+/g," ")
     .trim()
     .slice(0,180);
 }

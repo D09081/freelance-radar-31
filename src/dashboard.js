@@ -25,11 +25,11 @@ h2{font-size:23px;margin:0 0 5px}.sub{color:var(--muted);font-size:13px;margin:0
 <div class="section"><h3>Воронка CRM</h3><span>текущие этапы</span></div><div class="panel" id="pipeline"><div class="notice">Загрузка…</div></div>
 </main>
 <script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
-let dataset=null,filter="all";
+let tg=null,dataset=null,filter="all";
 const money=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(Number(n||0))+" ₽";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function load(){const initData=tg?.initData||"";if(!initData){document.getElementById("connection").textContent="НУЖЕН TELEGRAM";document.getElementById("orderList").innerHTML='<div class="notice">Открой приложение через кнопку меню Telegram-бота. Прямой вход в браузере отключён для защиты данных.</div>';return}
+async function waitForTelegram(){for(let i=0;i<40;i++){tg=window.Telegram?.WebApp||null;if(tg){try{tg.ready();tg.expand()}catch{}if(typeof tg.initData==="string"&&tg.initData.length)return tg;}await new Promise(resolve=>setTimeout(resolve,150));}return tg}
+async function load(){await waitForTelegram();const initData=tg?.initData||"";if(!initData){document.getElementById("connection").textContent="НЕТ ДАННЫХ TELEGRAM";const sdk=!!window.Telegram?.WebApp;const platform=tg?.platform||"не определена";const user=!!tg?.initDataUnsafe?.user;document.getElementById("orderList").innerHTML='<div class="notice error">Telegram открыл страницу, но не передал данные авторизации.<br><br>SDK: '+(sdk?"загружен":"не загружен")+'<br>Платформа: '+esc(platform)+'<br>Профиль передан: '+(user?"да":"нет")+'<br><br>Закрой кабинет и открой его кнопкой «Открыть кабинет» в меню бота ещё раз.</div>';return}
 try{const r=await fetch("/api/dashboard",{headers:{"X-Telegram-Init-Data":initData}});const data=await r.json();if(!r.ok)throw new Error(data.error||"Ошибка загрузки");dataset=data;render();document.getElementById("connection").textContent="● ПОДКЛЮЧЕНО";document.getElementById("connection").style.borderColor="#315c50";document.getElementById("updated").textContent="Обновлено: "+new Date().toLocaleString("ru-RU");}
 catch(e){document.getElementById("connection").textContent="ОШИБКА";document.getElementById("orderList").innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}}
 function render(){const d=dataset;document.getElementById("orders").textContent=d.summary.totalOrders;document.getElementById("crm").textContent=d.summary.crmCount;document.getElementById("received").textContent=money(d.summary.received);document.getElementById("profit").textContent=money(d.summary.profit);

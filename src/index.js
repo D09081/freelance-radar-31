@@ -88,6 +88,10 @@ async function handleUpdate(update, env) {
       const page = Math.max(1, Number.parseInt(valueRaw || "1", 10) || 1);
       await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
       await sendFavorites(env, chatId, page, callback.message.message_id);
+    } else if (kind === "top" && chatId) {
+      const page = Math.max(1, Number.parseInt(valueRaw || "1", 10) || 1);
+      await tg(env, "answerCallbackQuery", {callback_query_id:callback.id});
+      await sendTopOrders(env, chatId, page, callback.message.message_id);
     }
     return;
   }
@@ -97,7 +101,7 @@ async function handleUpdate(update, env) {
   const text = msg.text.trim();
   const isAdmin = !env.ADMIN_CHAT_ID || chatId === String(env.ADMIN_CHAT_ID);
   const [commandRaw, ...args] = text.split(" ").filter(Boolean);
-  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","❓ Помощь":"/help"};
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
@@ -107,6 +111,7 @@ async function handleUpdate(update, env) {
     return;
   }
   if (command === "/favorites" || command === "/fav") { await sendFavorites(env, chatId, 1); return; }
+  if (command === "/top") { await sendTopOrders(env, chatId, 1); return; }
 
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
@@ -176,6 +181,30 @@ async function findOrderByPrefix(env, prefix) {
   if (!match) return null;
   const raw = await env.RADAR_KV.get(match.name);
   return raw ? JSON.parse(raw) : null;
+}
+
+async function sendTopOrders(env, chatId, page, editMessageId = null) {
+  const all = (await getRecent(env,100)).map(order=>({...order,score:scoreOrder(order)}))
+    .filter(order=>order.score>=45).sort((a,b)=>b.score-a.score || b.createdAt-a.createdAt);
+  const pageSize=4;
+  const pages=Math.max(1,Math.ceil(all.length/pageSize));
+  const safePage=Math.min(page,pages);
+  const orders=all.slice((safePage-1)*pageSize,safePage*pageSize);
+  const keyboard=orders.map(order=>[{text:"⭐ В избранное · "+String(order.title||"Заказ").slice(0,24),callback_data:"fav|"+String(order.id).slice(0,56)}]);
+  if(pages>1){
+    const row=[];
+    if(safePage>1) row.push({text:"⬅️ Назад",callback_data:"top|"+(safePage-1)});
+    row.push({text:safePage+" / "+pages,callback_data:"top|"+safePage});
+    if(safePage<pages) row.push({text:"Вперёд ➡️",callback_data:"top|"+(safePage+1)});
+    keyboard.push(row);
+  }
+  const header="🔥 ТОП-ЗАКАЗЫ\nОтобрано: "+all.length+" · Страница "+safePage+" из "+pages;
+  const body=orders.length
+    ? orders.map((order,i)=>"🔥 <b>Оценка: "+order.score+"/100</b>\n"+formatOrder(order,(safePage-1)*pageSize+i+1)).join("\n\n━━━━━━━━━━━━━━\n\n")
+    : "Пока нет заявок с высокой оценкой. Новые проекты проверяются каждые 15 минут.";
+  const payload={chat_id:chatId,text:header+"\n\n"+body,parse_mode:"HTML",disable_web_page_preview:true,reply_markup:keyboard.length?{inline_keyboard:keyboard}:mainKeyboard()};
+  if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}
+  else await tg(env,"sendMessage",payload);
 }
 
 async function sendFavorites(env, chatId, page, editMessageId = null) {
@@ -287,6 +316,28 @@ function isRelevantOrder(title="", description="", link="") {
   return bestScore >= 2 && (hasRequestIntent || bestScore >= 4);
 }
 
+function scoreOrder(order={}) {
+  const title = strip(order.title || "").toLowerCase();
+  const description = strip(order.description || "").toLowerCase();
+  const text = title+" "+description;
+  let score = 20;
+  const category = classify(title,description);
+  if (category !== "other") score += 15;
+  if (/(нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание)/i.test(text)) score += 15;
+  if (/(₽|руб\.?|рублей|р\.|бюджет|оплата|стоимость|\$|€)/i.test(text)) score += 15;
+  if (/(до\s+\d+\s*(дн|дней|недел|месяц)|срок|дедлайн|к\s+\d{1,2}[./-]\d{1,2})/i.test(text)) score += 8;
+  const words = description.split(/\s+/).filter(Boolean).length;
+  if (words >= 35) score += 12;
+  else if (words >= 15) score += 7;
+  else if (words < 5) score -= 8;
+  const detailTerms = ["личный кабинет","админ-панель","оплата","интеграция","дизайн","адаптив","база данных","api","crm","telegram","телеграм","wordpress","tilda","срок","техническое задание","функционал"];
+  score += Math.min(12,detailTerms.filter(term=>text.includes(term)).length*2);
+  if (/(срочно|сегодня|как можно быстрее)/i.test(text)) score += 3;
+  if (/(бесплатно|за отзыв|без оплаты|тестовое задание)/i.test(text)) score -= 18;
+  if (/(обучение|курс|вакансия|резюме|зарплата|стажировка)/i.test(title)) score -= 35;
+  return Math.max(0,Math.min(100,Math.round(score)));
+}
+
 function classify(title="",description="") {
   const titleText = strip(title).toLowerCase();
   const descriptionText = strip(description).toLowerCase();
@@ -314,7 +365,9 @@ function formatOrder(o,n) {
   const safeId = escapeHtml(o.id || "нет");
   const link = isHttpUrl(o.url) ? '<a href="'+escapeHtml(o.url)+'">Открыть заказ ↗</a>' : "Ссылка не указана";
   const date = o.createdAt ? new Date(o.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}) : "не указана";
-  return "<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\n\n"+
+  const score = scoreOrder(o);
+  const rating = score >= 75 ? "🔥 <b>Высокий приоритет · "+score+"/100</b>\n" : score >= 55 ? "⭐ <b>Перспективный · "+score+"/100</b>\n" : "";
+  return rating+"<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\n\n"+
     "📌 <b>"+safeTitle+"</b>\n\n"+
     "📝 <b>Описание</b>\n"+safeDescription+"\n\n"+
     "🌍 <b>Источник:</b> "+safeSource+"\n"+
@@ -324,7 +377,7 @@ function formatOrder(o,n) {
 }
 
 function mainKeyboard() {
-  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
+  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
 }
 
 async function tg(env,method,payload) {

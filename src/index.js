@@ -147,6 +147,23 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put(action==="client_create"?"contactbook:"+chatId+":"+client.id:key,JSON.stringify(client),{expirationTtl:60*60*24*365*5});
       return json({ok:true,client});
     }
+    if(action==="client_link"){
+      if(!validOrder)return json({ok:false,error:"Заказ не найден."},404);
+      const clientId=String(body.clientId||"").trim().slice(0,80),linked=body.linked!==false;
+      if(!clientId)return json({ok:false,error:"Не указан клиент."},400);
+      const key="contactbook:"+chatId+":"+clientId,raw=await env.RADAR_KV.get(key);
+      if(!raw)return json({ok:false,error:"Карточка клиента не найдена."},404);
+      let contactClient={};try{contactClient=JSON.parse(raw)||{};}catch{return json({ok:false,error:"Карточка клиента повреждена."},500);}
+      if(linked){
+        const existing=String(profile.contactBookId||"");
+        if(existing&&existing!==clientId)return json({ok:false,error:"Эта сделка уже привязана к другой карточке клиента. Сначала отвяжи её."},409);
+        profile.contactBookId=clientId;
+        if(!String(profile.name||"").trim())profile.name=String(contactClient.name||"").slice(0,300);
+        if(!String(profile.contact||"").trim())profile.contact=String(contactClient.contact||contactClient.phone||contactClient.email||"").slice(0,300);
+      }else if(String(profile.contactBookId||"")===clientId){delete profile.contactBookId;}
+      await env.RADAR_KV.put(profileKey,JSON.stringify(profile),{expirationTtl:60*60*24*180});
+      return json({ok:true,linked:!!(profile.contactBookId===clientId),profile});
+    }
     if(["status","profile","finance","payment_add","payment_edit","payment_delete","note","note_delete","history_add","history_edit","history_delete","favorite","reminder","reminder_delete"].includes(action)&&!validOrder)return json({ok:false,error:"Заказ не найден."},404);
     if(action==="status"){
       const status=String(body.status||"");
@@ -296,7 +313,7 @@ async function handleDashboardApi(request,env){
       source:String(order.source||"Не указан").slice(0,100),createdAt:Number(order.createdAt||0),
       score:scoreOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
       status:status||"",statusLabel:CRM_LABELS[status]||"",favorite,
-      clientName:String(profile.name||""),clientContact:String(profile.contact||""),
+      clientName:String(profile.name||""),clientContact:String(profile.contact||""),contactBookId:String(profile.contactBookId||""),
       clientBudget:String(profile.budget||""),deadline:String(profile.deadline||""),
       history:Array.isArray(profile.history)?profile.history.slice(-12):[],note:String(note||""),
       dealAmount:Number(finance.amount||0),received:Number(finance.received||0),expenses:Number(finance.expenses||0),payments:Array.isArray(finance.payments)?finance.payments:[],

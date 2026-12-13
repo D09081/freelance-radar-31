@@ -253,8 +253,20 @@ async function scanFeeds(env) {
         const order = {id,title:item.title,url:item.link,description,source:new URL(feedUrl).hostname,category:classify(item.title,description),createdAt:Date.now()};
         await saveOrder(env,order);
         await env.RADAR_KV.put("seen:"+id,"1",{expirationTtl:60*60*24*60});
-        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN) {
-          await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:formatOrder(order),parse_mode:"HTML",disable_web_page_preview:true});
+        const score = scoreOrder(order);
+        // Notify only about genuinely promising leads; lower-scored orders stay in the feed.
+        if (env.ADMIN_CHAT_ID && env.BOT_TOKEN && score >= 75) {
+          const alertText = "🔥 <b>НОВЫЙ ПЕРСПЕКТИВНЫЙ ЗАКАЗ</b>\\n"+
+            "Оценка: <b>"+score+"/100</b>\\n"+
+            "Бот отобрал заявку как приоритетную.\\n\\n"+
+            formatOrder(order);
+          await tg(env,"sendMessage",{
+            chat_id:env.ADMIN_CHAT_ID,
+            text:alertText,
+            parse_mode:"HTML",
+            disable_web_page_preview:true,
+            reply_markup:mainKeyboard()
+          });
         }
       }
     } catch (e) {

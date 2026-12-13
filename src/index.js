@@ -87,6 +87,40 @@ async function verifyTelegramInitData(initData,botToken){
   if(!safeEqual(calculated,hashValue))return null;
   try{return JSON.parse(params.get("user")||"null");}catch{return null;}
 }
+
+async function auditPublicWebsite(rawUrl){
+  let current;try{current=new URL(String(rawUrl||""));}catch{return {ok:false,error:"Некорректный адрес сайта."};}
+  const blockedHost=h=>!h||h.length>253||!h.includes(".")||h==="localhost"||h.endsWith(".local")||h.endsWith(".internal")||/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(":")||!/^[a-z0-9.-]+$/i.test(h);
+  const isPublicIp=value=>{const p=String(value||"").split(".").map(Number);if(p.length!==4||p.some(n=>!Number.isInteger(n)||n<0||n>255))return false;return !(p[0]===10||p[0]===127||p[0]===0||p[0]===169&&p[1]===254||p[0]===172&&p[1]>=16&&p[1]<=31||p[0]===192&&p[1]===168||p[0]>=224);};
+  const safeHost=async u=>{
+    if(!["http:","https:"].includes(u.protocol)||u.username||u.password||blockedHost(u.hostname)||![80,443].includes(Number(u.port||(u.protocol==="https:"?443:80))))return false;
+    try{const response=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(u.hostname)+"&type=A",{headers:{accept:"application/dns-json"},signal:AbortSignal.timeout(4500)});const dns=await response.json();const ips=(dns.Answer||[]).filter(x=>x.type===1).map(x=>x.data);return dns.Status===0&&ips.length>0&&ips.every(isPublicIp);}catch{return false;}
+  };
+  let response=null,started=Date.now();
+  for(let hop=0;hop<4;hop++){
+    if(!await safeHost(current))return {ok:false,error:"Адрес отклонён: домен не прошёл проверку публичного DNS/IP."};
+    try{response=await fetch(current.toString(),{method:"GET",redirect:"manual",headers:{"user-agent":"FreelanceRadar31-SiteCheck/1.0","accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(7000)});}catch{return {ok:false,error:"Сайт не ответил или соединение было прервано."};}
+    if(response.status>=300&&response.status<400){const location=response.headers.get("location");if(!location)return {ok:false,error:"Сайт перенаправляет без адреса назначения."};if(hop===3)return {ok:false,error:"Слишком много перенаправлений."};try{current=new URL(location,current);}catch{return {ok:false,error:"Некорректное перенаправление."};}continue;}
+    break;
+  }
+  if(!response)return {ok:false,error:"Не удалось проверить сайт."};
+  const contentType=response.headers.get("content-type")||"";
+  if(!/text\/html|application\/xhtml\+xml/i.test(contentType))return {ok:true,url:current.toString(),status:response.status,https:current.protocol==="https:",responseMs:Date.now()-started,checks:[{key:"status",label:"HTTP-ответ",ok:response.ok,detail:"Код "+response.status},{key:"https",label:"HTTPS",ok:current.protocol==="https:",detail:current.protocol==="https:"?"Защищённое соединение":"Сайт использует HTTP"}],note:"Сервер не вернул HTML-страницу; проверка содержимого пропущена."};
+  const html=(await response.text()).slice(0,600000);
+  const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]?.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim().slice(0,180)||"";
+  const description=(html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)/i)||html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)||[])[1]||"";
+  const viewport=/<meta[^>]+name=["']viewport["']/i.test(html),hasContact=/контакт|контакты|contact|mailto:|tel:/i.test(html);
+  const checks=[
+    {key:"status",label:"HTTP-ответ",ok:response.ok,detail:"Код "+response.status},
+    {key:"https",label:"HTTPS",ok:current.protocol==="https:",detail:current.protocol==="https:"?"Защищённое соединение":"Сайт использует HTTP"},
+    {key:"title",label:"Заголовок страницы",ok:!!title,detail:title||"Тег title не найден"},
+    {key:"description",label:"Meta description",ok:!!description,detail:description?"Описание найдено":"Meta description не найден"},
+    {key:"viewport",label:"Мобильный viewport",ok:viewport,detail:viewport?"Мета-тег viewport найден":"Мета-тег viewport не обнаружен"},
+    {key:"contact",label:"Контактные признаки",ok:hasContact,detail:hasContact?"В HTML найдены контактные слова или ссылки":"Явные контактные признаки не найдены"}
+  ];
+  return {ok:true,url:current.toString(),status:response.status,https:current.protocol==="https:",responseMs:Date.now()-started,title,description:description.slice(0,300),checks,checkedAt:Date.now(),note:"Автоматическая поверхностная проверка HTML. Это не полноценный SEO-, security- или UX-аудит."};
+}
+
 async function handleDashboardApi(request,env){
   const initData=request.headers.get("X-Telegram-Init-Data")||"";
   const user=await verifyTelegramInitData(initData,env.BOT_TOKEN);
@@ -97,12 +131,20 @@ async function handleDashboardApi(request,env){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
+    if(action==="website_audit"){
+      const leadId=String(body.leadId||"").slice(0,64),raw=await env.RADAR_KV.get("leads:"+chatId);let leads=[];try{leads=raw?JSON.parse(raw):[];}catch{}
+      const lead=Array.isArray(leads)?leads.find(x=>x.id===leadId):null;if(!lead)return json({ok:false,error:"Клиент не найден."},404);
+      if(!lead.website)return json({ok:false,error:"Сначала добавь сайт в карточку клиента."},400);
+      const audit=await auditPublicWebsite(lead.website);if(!audit.ok)return json({ok:false,error:audit.error},400);
+      lead.audit=audit;lead.updatedAt=Date.now();await env.RADAR_KV.put("leads:"+chatId,JSON.stringify(leads));
+      return json({ok:true,audit,lead});
+    }
     if(action==="leads_save"){
       if(!Array.isArray(body.leads)||body.leads.length>300)return json({ok:false,error:"Можно хранить не более 300 потенциальных клиентов."},400);
       const statuses=["new","audited","prepared","contacted","replied","interested","client","rejected"],categories=["sites","bots","auto","other"],seen=new Set(),leads=[];
       for(const item of body.leads){if(!item||typeof item!=="object")continue;const id=String(item.id||crypto.randomUUID()).slice(0,64),name=String(item.name||"").trim().slice(0,140);if(!name||seen.has(id))continue;
         const cleanUrl=value=>{let v=String(value||"").trim().slice(0,500);if(!v)return "";try{const u=new URL(v);return ["http:","https:"].includes(u.protocol)?v:"";}catch{return "";}};
-        seen.add(id);leads.push({id,name,company:String(item.company||"").trim().slice(0,140),category:categories.includes(item.category)?item.category:"other",city:String(item.city||"").trim().slice(0,100),website:cleanUrl(item.website),contact:String(item.contact||"").trim().slice(0,200),sourceUrl:cleanUrl(item.sourceUrl),need:String(item.need||"").trim().slice(0,1000),notes:String(item.notes||"").trim().slice(0,3000),status:statuses.includes(item.status)?item.status:"new",createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
+        seen.add(id);leads.push({id,name,company:String(item.company||"").trim().slice(0,140),category:categories.includes(item.category)?item.category:"other",city:String(item.city||"").trim().slice(0,100),website:cleanUrl(item.website),contact:String(item.contact||"").trim().slice(0,200),sourceUrl:cleanUrl(item.sourceUrl),need:String(item.need||"").trim().slice(0,1000),notes:String(item.notes||"").trim().slice(0,3000),status:statuses.includes(item.status)?item.status:"new",audit:item.audit&&typeof item.audit==="object"?item.audit:null,createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
       }
       await env.RADAR_KV.put("leads:"+chatId,JSON.stringify(leads));return json({ok:true,leads});
     }

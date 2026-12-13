@@ -514,7 +514,7 @@ function generatePitch(order={}) {
     .trim()
     .slice(0,420);
   const detailsLine = cleanDetails
-    ? "\\nИз описания понял задачу так: "+escapeHtml(cleanDetails)+"."
+    ? "\nИз описания понял задачу так: "+escapeHtml(cleanDetails)+"."
     : "";
   let service = "разработку и настройку решения под вашу задачу";
   if (category === "sites") service = "создание или доработку сайта с адаптацией под мобильные устройства";

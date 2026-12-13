@@ -56,7 +56,7 @@ async function handleUpdate(update, env) {
   const chatId = String(msg.chat.id);
   const text = msg.text.trim();
   const isAdmin = !env.ADMIN_CHAT_ID || chatId === String(env.ADMIN_CHAT_ID);
-  const [commandRaw, ...args] = text.split(/\\s+/);
+  const [commandRaw, ...args] = text.split(" ").filter(Boolean);
   const command = (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
@@ -97,7 +97,7 @@ async function handleUpdate(update, env) {
   if (command === "/add" && isAdmin) {
     const raw = text.slice(commandRaw.length).trim();
     const parts = raw.split("|").map(x=>x.trim());
-    if (parts.length < 2 || !/^https?:\\/\\//i.test(parts[1])) {
+    if (parts.length < 2 || !isHttpUrl(parts[1])) {
       await tg(env,"sendMessage",{chat_id:chatId,text:"Формат: /add Название заказа | https://ссылка | описание"});
       return;
     }
@@ -183,7 +183,7 @@ function classify(title="",description="") {
   const ranked = Object.entries(scores).sort((a,b)=>b[1]-a[1]);
   return ranked[0][1] > 0 ? ranked[0][0] : "other";
 }
-function escapeHtml(value="") {
+function isHttpUrl(value) {\n  try { const url = new URL(value); return url.protocol === "http:" || url.protocol === "https:"; } catch { return false; }\n}\nfunction escapeHtml(value="") {
   return String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 function formatOrder(o,n) {
@@ -192,7 +192,7 @@ function formatOrder(o,n) {
   const safeDescription = escapeHtml(o.description || "Описание не предоставлено.");
   const safeSource = escapeHtml(o.source || "Не указан");
   const safeId = escapeHtml(o.id || "нет");
-  const link = /^https?:\\/\\//i.test(o.url || "") ? '<a href="'+escapeHtml(o.url)+'">Открыть заказ ↗</a>' : "Ссылка не указана";
+  const link = isHttpUrl(o.url) ? '<a href="'+escapeHtml(o.url)+'">Открыть заказ ↗</a>' : "Ссылка не указана";
   const date = o.createdAt ? new Date(o.createdAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}) : "не указана";
   return "<b>"+(n ? n+". " : "")+(CATEGORY_LABELS[category]||CATEGORY_LABELS.other)+"</b>\n\n"+
     "📌 <b>"+safeTitle+"</b>\n\n"+

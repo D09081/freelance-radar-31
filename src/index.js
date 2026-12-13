@@ -108,7 +108,7 @@ async function sendDailyReport(env,date=null,once=false,chatId=null){
   const high=Number(await env.RADAR_KV.get(key+"high")||0);
   const promising=Number(await env.RADAR_KV.get(key+"promising")||0);
   const favorites=Number(await env.RADAR_KV.get(key+"favorites")||0);
-  const crm=await Promise.all(["sent","replied","discussion","closed"].map(async status=>[status,Number(await env.RADAR_KV.get(key+"status:"+status)||0)]));
+  const crm=await Promise.all(["new","sent","replied","discussion","agreed","in_progress","completed","paid","closed"].map(async status=>[status,Number(await env.RADAR_KV.get(key+"status:"+status)||0)]));
   const categories=await Promise.all(["sites","bots","auto","other"].map(async name=>[name,Number(await env.RADAR_KV.get(key+"category:"+name)||0)]));
   const listed=await env.RADAR_KV.list({prefix:key+"source:",limit:100});
   const sources=[];
@@ -121,7 +121,7 @@ async function sendDailyReport(env,date=null,once=false,chatId=null){
   const labels={sites:"🌐 Сайты",bots:"🤖 Боты",auto:"⚙️ Автоматизация",other:"💼 Другое"};
   for(const [name,count] of categories)lines.push(labels[name]+": "+count);
   lines.push("","📌 CRM ЗА ДЕНЬ");
-  const crmLabels={sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"✅ Закрыто"};
+  const crmLabels={new:"🆕 Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",agreed:"✅ Договорились",in_progress:"🔨 В работе",completed:"📦 Выполнено",paid:"💰 Оплачено",closed:"❌ Сделка не состоялась"};
   for(const [status,count] of crm)lines.push(crmLabels[status]+": "+count);
   lines.push("","🌍 ИСТОЧНИКИ ЗА ДЕНЬ");
   if(sources.length)for(const item of sources.slice(0,8))lines.push("• "+item.name+": "+item.count);
@@ -241,7 +241,7 @@ async function handleUpdate(update, env) {
       await sendPipeline(env,chatId);
     } else if (kind === "st" && chatId) {
       const order=await findOrderByPrefix(env,pageRaw||"");
-      const allowed=["new","sent","replied","discussion","closed"];
+      const allowed=["new","sent","replied","discussion","agreed","in_progress","completed","paid","closed"];
       if(!order) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Заказ уже недоступен."});
       else if(valueRaw==="remove"){
         await env.RADAR_KV.delete("status:"+chatId+":"+order.id);
@@ -249,7 +249,7 @@ async function handleUpdate(update, env) {
         await sendPipeline(env,chatId);
       } else if(!allowed.includes(valueRaw)) await tg(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"Неизвестный статус."});
       else {
-        const labels={new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",closed:"Закрыт"};
+        const labels={new:"Новый",sent:"Отклик отправлен",replied:"Ответили",discussion:"Обсуждение",agreed:"Договорились",in_progress:"В работе",completed:"Выполнено",paid:"Оплачено",closed:"Сделка не состоялась"};
         const statusKey="status:"+chatId+":"+order.id;
         const previousStatus=await env.RADAR_KV.get(statusKey);
         await env.RADAR_KV.put(statusKey,valueRaw,{expirationTtl:60*60*24*180});
@@ -593,17 +593,18 @@ async function sendClientCard(env,chatId,order,editMessageId=null){
 }
 async function sendPipeline(env,chatId) {
   const orders=await getRecent(env,100);
-  const labels={new:"🆕 Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",closed:"🏁 Закрыт"};
-  const groups={sent:[],replied:[],discussion:[],closed:[]};
+  const labels={new:"🆕 Новый",sent:"📨 Отклик отправлен",replied:"💬 Ответили",discussion:"🤝 Обсуждение",agreed:"✅ Договорились",in_progress:"🔨 В работе",completed:"📦 Выполнено",paid:"💰 Оплачено",closed:"❌ Сделка не состоялась"};
+  const statuses=["new","sent","replied","discussion","agreed","in_progress","completed","paid","closed"];
+  const groups=Object.fromEntries(statuses.map(status=>[status,[]]));
   for(const order of orders){
     const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id);
     if(status&&groups[status])groups[status].push(order);
   }
   const total=Object.values(groups).reduce((sum,list)=>sum+list.length,0);
-  const summary=["📌 <b>МОИ ЗАЯВКИ</b>","Здесь собраны заказы, которым ты назначил статус.","","📨 Отправлено: <b>"+groups.sent.length+"</b>","💬 Получили ответ: <b>"+groups.replied.length+"</b>","🤝 В обсуждении: <b>"+groups.discussion.length+"</b>","🏁 Закрыто: <b>"+groups.closed.length+"</b>","📊 Всего в работе: <b>"+total+"</b>"];
-  if(!total)summary.push("","Пока список пуст. Открой «Топ-заказы» или «Все заказы» и нажми кнопку статуса под интересной заявкой.");
+  const summary=["📌 <b>МОИ ЗАЯВКИ</b>","Воронка клиентов по этапам:","","🆕 Новые: <b>"+groups.new.length+"</b>","📨 Отклик отправлен: <b>"+groups.sent.length+"</b>","💬 Ответили: <b>"+groups.replied.length+"</b>","🤝 Обсуждение: <b>"+groups.discussion.length+"</b>","✅ Договорились: <b>"+groups.agreed.length+"</b>","🔨 В работе: <b>"+groups.in_progress.length+"</b>","📦 Выполнено: <b>"+groups.completed.length+"</b>","💰 Оплачено: <b>"+groups.paid.length+"</b>","❌ Сделка не состоялась: <b>"+groups.closed.length+"</b>","","📊 Всего в CRM: <b>"+total+"</b>"];
+  if(!total)summary.push("","Пока список пуст. Открой «Топ-заказы» или «Все заказы» и назначь заявке статус.");
   await tg(env,"sendMessage",{chat_id:chatId,text:summary.join("\n"),parse_mode:"HTML",reply_markup:mainKeyboard()});
-  for(const status of ["sent","replied","discussion","closed"]){
+  for(const status of statuses){
     for(const order of groups[status]){
       const title=escapeHtml(String(order.title||"Заказ без названия").slice(0,180));
       const description=escapeHtml(strip(order.description||"Описание не указано.").slice(0,650));
@@ -616,14 +617,20 @@ async function sendPipeline(env,chatId) {
       const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
       let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
       const shortId=String(order.id).slice(0,36);
-      const buttons=[
-        [{text:"🆕 Новый",callback_data:"st|new|"+shortId},{text:"📨 Отправил",callback_data:"st|sent|"+shortId}],
-        [{text:"💬 Ответили",callback_data:"st|replied|"+shortId},{text:"🤝 Обсуждение",callback_data:"st|discussion|"+shortId},{text:"🏁 Закрыт",callback_data:"st|closed|"+shortId}],
-        [{text:note?"✏️ Изменить заметку":"📝 Добавить заметку",callback_data:"note|"+shortId},...(note?[{text:"🗑 Удалить заметку",callback_data:"note_del|"+shortId}]:[])],
-        [{text:reminder?"⏰ Изменить напоминание":"⏰ Напомнить",callback_data:"remind|"+shortId},...(reminder?[{text:"🗑 Удалить напоминание",callback_data:"remind_del|"+shortId}]:[])],
-        [{text:"👤 Карточка клиента"+(client.name?" · "+String(client.name).slice(0,18):""),callback_data:"client|"+shortId}],
-        [{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+shortId}]
+      const statusRows=[
+        ["new","🆕 Новый"],["sent","📨 Откликнулся"],["replied","💬 Ответили"],
+        ["discussion","🤝 Обсуждение"],["agreed","✅ Договорились"],
+        ["in_progress","🔨 В работе"],["completed","📦 Выполнено"],
+        ["paid","💰 Оплачено"],["closed","❌ Не состоялась"]
       ];
+      const buttons=[];
+      for(let i=0;i<statusRows.length;i+=3){
+        buttons.push(statusRows.slice(i,i+3).map(([key,label])=>({text:(key===status?"✓ ":"")+label,callback_data:"st|"+key+"|"+shortId})));
+      }
+      buttons.push([{text:note?"✏️ Изменить заметку":"📝 Добавить заметку",callback_data:"note|"+shortId},...(note?[{text:"🗑 Удалить заметку",callback_data:"note_del|"+shortId}]:[])]);
+      buttons.push([{text:reminder?"⏰ Изменить напоминание":"⏰ Напомнить",callback_data:"remind|"+shortId},...(reminder?[{text:"🗑 Удалить напоминание",callback_data:"remind_del|"+shortId}]:[])]);
+      buttons.push([{text:"👤 Карточка клиента"+(client.name?" · "+String(client.name).slice(0,18):""),callback_data:"client|"+shortId}]);
+      buttons.push([{text:"🗑 Убрать из моих заявок",callback_data:"st|remove|"+shortId}]);
       await tg(env,"sendMessage",{chat_id:chatId,parse_mode:"HTML",disable_web_page_preview:true,
         text:labels[status]+"\n\n📌 <b>"+title+"</b>\n\n📝 <b>Описание:</b>\n"+description+(note?"\n\n🗒 <b>Моя заметка:</b>\n"+escapeHtml(note):"")+(reminder?"\n\n⏰ <b>Напоминание:</b> "+escapeHtml(new Date(reminder.dueAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"}))+" МСК · "+escapeHtml(reminder.note):"")+"\n\n🌍 <b>Источник:</b> "+source+"\n🕒 <b>Добавлен:</b> "+escapeHtml(date)+"\n🆔 <b>ID:</b> <code>"+escapeHtml(String(order.id).slice(0,12))+"</code>\n\n🔗 "+link,
         reply_markup:{inline_keyboard:buttons}});

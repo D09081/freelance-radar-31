@@ -151,6 +151,16 @@ async function handleDashboardApi(request,env){
     const body=await request.json().catch(()=>null);
     if(!body||typeof body!=="object")return json({ok:false,error:"Некорректные данные."},400);
     const action=String(body.action||"");
+    if(action==="market_assets_save"){
+      if(!Array.isArray(body.assets)||body.assets.length>300)return json({ok:false,error:"Можно хранить не более 300 активов."},400);
+      const types=["site","bot","saas","app","code","domain","other"],statuses=["watch","review","planned","owned","improving","listed","sold","rejected"],seen=new Set(),assets=[];
+      const cleanUrl=value=>{let v=String(value||"").trim().slice(0,1000);if(!v)return "";try{const u=new URL(v);return ["http:","https:"].includes(u.protocol)?u.toString():"";}catch{return "";}};
+      for(const item of body.assets){if(!item||typeof item!=="object")continue;const id=String(item.id||crypto.randomUUID()).slice(0,64),title=String(item.title||"").trim().slice(0,160);if(!title||seen.has(id))continue;seen.add(id);
+        const amount=value=>{const n=Number(value);return Number.isFinite(n)?Math.max(0,Math.min(1000000000,n)):0;};
+        assets.push({id,title,type:types.includes(item.type)?item.type:"other",status:statuses.includes(item.status)?item.status:"watch",sourceUrl:cleanUrl(item.sourceUrl),price:amount(item.price),upgradeCost:amount(item.upgradeCost),salePrice:amount(item.salePrice),monthlyNet:amount(item.monthlyNet),description:String(item.description||"").trim().slice(0,1800),notes:String(item.notes||"").trim().slice(0,3000),source:String(item.source||"Добавлено вручную").slice(0,120),createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
+      }
+      await env.RADAR_KV.put("marketassets:"+chatId,JSON.stringify(assets));return json({ok:true,assets});
+    }
     if(action==="product_ideas_save"){
       if(!Array.isArray(body.products)||body.products.length>100)return json({ok:false,error:"Можно сохранить не более 100 продуктовых идей."},400);
       const statuses=["idea","planned","building","launched","paused","closed"],seen=new Set(),products=[];
@@ -196,7 +206,7 @@ async function handleDashboardApi(request,env){
       return json({ok:true,templates});
     }
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId,"productideas:"+chatId];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId,"productideas:"+chatId,"marketassets:"+chatId];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -216,7 +226,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||key==="leads:"+chatId||key==="productideas:"+chatId||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||key==="leads:"+chatId||key==="productideas:"+chatId||key==="marketassets:"+chatId||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -443,10 +453,11 @@ async function handleDashboardApi(request,env){
   let pitchTemplates=[];try{const rawTemplates=await env.RADAR_KV.get("pitchtemplates:"+chatId);pitchTemplates=rawTemplates?JSON.parse(rawTemplates):[];if(!Array.isArray(pitchTemplates))pitchTemplates=[];}catch{pitchTemplates=[];}
   let leads=[];try{const rawLeads=await env.RADAR_KV.get("leads:"+chatId);leads=rawLeads?JSON.parse(rawLeads):[];if(!Array.isArray(leads))leads=[];}catch{leads=[];}
   let products=[];try{const rawProducts=await env.RADAR_KV.get("productideas:"+chatId);products=rawProducts?JSON.parse(rawProducts):[];if(!Array.isArray(products))products=[];}catch{products=[];}
+  let marketAssets=[];try{const rawAssets=await env.RADAR_KV.get("marketassets:"+chatId);marketAssets=rawAssets?JSON.parse(rawAssets):[];if(!Array.isArray(marketAssets))marketAssets=[];}catch{marketAssets=[];}
   return json({ok:true,clients,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),pitchTemplates,leads,products,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

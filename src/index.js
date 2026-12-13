@@ -42,7 +42,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/app" && request.method === "GET") return new Response(DASHBOARD_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"}});
-    if (url.pathname === "/api/dashboard" && request.method === "GET") return handleDashboardApi(request,env);
+    if (url.pathname === "/api/dashboard" && (request.method === "GET" || request.method === "POST")) return handleDashboardApi(request,env);
     if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running", dashboard:"/app"});
     if (url.pathname === "/health") return json({ok:true, kv:!!env.RADAR_KV, bot:!!env.BOT_TOKEN});
     if (url.pathname === "/webhook" && request.method === "POST") {

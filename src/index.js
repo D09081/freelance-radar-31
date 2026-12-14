@@ -1086,11 +1086,25 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
   else await tg(env,"sendMessage",payload);
 }
 
+const DEFAULT_TELEGRAM_CHANNELS=["frilans","freelancce","GetClient","tgram_jobs","golubin_channel","program_job","freelancetg_dev","freelancetg_web","ad_unions"];
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
-  if(raw){try{const cfg=JSON.parse(raw);return{rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};}catch{}}
-  const cfg={rss:(env.RSS_FEEDS||"").split(/\s*,\s*/).filter(Boolean),channels:(env.TELEGRAM_CHANNELS||"freelancetg_dev,freelancetg_web,ad_unions").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean),paused:[]};
-  await putSources(env,cfg);return cfg;
+  if(raw){
+    try{
+      const cfg=JSON.parse(raw);
+      const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
+      if(await env.RADAR_KV.get("sources:seed:direct-v1")!=="1"){
+        normalized.channels=[...new Set([...normalized.channels,...DEFAULT_TELEGRAM_CHANNELS])];
+        await putSources(env,normalized);
+        await env.RADAR_KV.put("sources:seed:direct-v1","1");
+      }
+      return normalized;
+    }catch{}
+  }
+  const cfg={rss:(env.RSS_FEEDS||"").split(/\s*,\s*/).filter(Boolean),channels:[...new Set([...(env.TELEGRAM_CHANNELS||"").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean),...DEFAULT_TELEGRAM_CHANNELS])],paused:[]};
+  await putSources(env,cfg);
+  await env.RADAR_KV.put("sources:seed:direct-v1","1");
+  return cfg;
 }
 async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify({rss:cfg.rss||[],channels:cfg.channels||[],paused:cfg.paused||[]}));}
 async function sourceHealth(env,kind,value){
@@ -1231,6 +1245,7 @@ async function scanFeeds(env){
         const order = {
           id,title:item.title,url:item.link,description,
           source:"Telegram @"+username,
+          contactHandle:item.contactHandle||"",contactUrl:item.contactUrl||"",
           category:classify(item.title,description),createdAt:Date.now()
         };
         await saveOrder(env,order);
@@ -1269,8 +1284,12 @@ function parseTelegramChannel(html,username) {
     if(!post||!body) continue;
     const message=strip(body).replace(/\s+/g," ").trim();
     if(!message) continue;
+    const handles=[...message.matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{5,32})\b/g)].map(x=>x[1]);
+    const linked=[...body.matchAll(/href=["']https?:\/\/t\.me\/([A-Za-z0-9_]{5,32})(?:[/?#][^"']*)?["']/gi)].map(x=>x[1]);
+    const excluded=new Set([String(username||"").toLowerCase(),"s","share","joinchat","addstickers","proxy"]);
+    const contactHandle=[...handles,...linked].find(x=>!excluded.has(String(x).toLowerCase()))||"";
     const title=(message.split(/(?<=[.!?])\s+|\n/)[0]||message).slice(0,160);
-    result.push({title,description:message,link:"https://t.me/"+post});
+    result.push({title,description:message,link:"https://t.me/"+post,contactHandle,contactUrl:contactHandle?"https://t.me/"+contactHandle:""});
   }
   return result;
 }

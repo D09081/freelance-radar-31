@@ -1288,7 +1288,8 @@ function parseTelegramChannel(html,username) {
     const handles=[...message.matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{5,32})\b/g)].map(x=>x[1]);
     const linked=[...body.matchAll(/href=["']https?:\/\/t\.me\/([A-Za-z0-9_]{5,32})(?:[/?#][^"']*)?["']/gi)].map(x=>x[1]);
     const excluded=new Set([String(username||"").toLowerCase(),"s","share","joinchat","addstickers","proxy"]);
-    const contactHandle=[...handles,...linked].find(x=>!excluded.has(String(x).toLowerCase()))||"";
+    const hasContactContext=/(пишите|писать|для связи|контакт|связаться|откликнуться|отклик|telegram|телеграм|в лс|личн(?:ые|ых) сообщени)/i.test(message);
+    const contactHandle=hasContactContext?([...handles,...linked].find(x=>!excluded.has(String(x).toLowerCase()))||""):"";
     const title=(message.split(/(?<=[.!?])\s+|\n/)[0]||message).slice(0,160);
     result.push({title,description:message,link:"https://t.me/"+post,contactHandle,contactUrl:contactHandle?"https://t.me/"+contactHandle:""});
   }

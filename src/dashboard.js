@@ -72,6 +72,112 @@ input:focus,textarea:focus,select:focus{border-color:rgba(169,154,255,.72);box-s
  .more-sheet{bottom:calc(79px + env(safe-area-inset-bottom));max-height:76vh;z-index:60}.more-backdrop{z-index:55}
 }
 @media(min-width:761px){.mobilebar{display:none!important}}
+
+/* RADAR UI 4.0 — consistent layout, accessible controls and lightweight mobile rendering */
+:root{color-scheme:dark;--bg:#090e18;--surface:#121c2c;--surface2:#19263a;--line:rgba(164,181,211,.15);--text:#f2f5fc;--muted:#91a0b7;--accent:#a99aff;--accentSoft:rgba(169,154,255,.14);--green:#65dfb0;--red:#ff879b;--radius:18px}
+html{scroll-behavior:smooth;scroll-padding-top:18px}
+body{min-height:100vh;min-height:100dvh;background:radial-gradient(900px 540px at 85% -15%,rgba(112,91,224,.17),transparent 62%),#090e18;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.app-shell{width:100%;max-width:1680px;min-height:100vh;min-height:100dvh;grid-template-columns:252px minmax(0,1fr)}
+.sidebar{height:100vh;height:100dvh;position:sticky;top:0;padding:24px 15px 16px;backdrop-filter:blur(12px)}
+.brand{padding:3px 8px 25px}
+.nav{gap:5px;overscroll-behavior:contain}
+.nav button{min-height:44px;font-size:12px}
+.main{min-width:0;padding:28px clamp(18px,3vw,46px) 52px}
+.topbar{gap:18px;margin-bottom:23px}
+.topbar h2{font-size:clamp(24px,2.2vw,32px);letter-spacing:-.8px}
+.view{min-width:0}
+.section{scroll-margin-top:16px}
+.metric,.panel,.card,.order,.pipeline-col,.pipeline-card,.quick-action{box-shadow:0 8px 24px rgba(0,0,0,.13)}
+.metric,.panel,.card{border-color:var(--line)}
+.btn{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.btn:active,.quick-action:active,.more-grid button:active{transform:scale(.985)}
+input,select,textarea{min-height:42px}
+textarea{min-height:92px}
+.list{min-width:0}
+.order,.pipeline-card,.card{overflow-wrap:anywhere}
+.pipeline{overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+.pipeline-col{scroll-snap-align:start}
+.mobilebar{display:none}
+@media(min-width:761px){
+ .sidebar{width:252px}
+ .main{max-width:1420px}
+ .more-backdrop,.more-sheet{display:none!important}
+}
+@media(max-width:1050px) and (min-width:761px){
+ .app-shell{grid-template-columns:218px minmax(0,1fr)}
+ .main{padding:22px 20px 42px}
+ .sidebar{padding-left:12px;padding-right:12px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ html,body{overscroll-behavior-x:none}
+ .app-shell{display:block;min-height:100dvh}
+ .sidebar{display:none}
+ .main{padding:12px 13px calc(105px + env(safe-area-inset-bottom));}
+ .topbar{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;margin:0 0 15px;padding:0;background:none;backdrop-filter:none}
+ .topbar-left{width:100%;display:flex;flex-direction:column;align-items:flex-start}
+ .page-nav{position:static!important;display:flex!important;flex-wrap:wrap;width:max-content;max-width:100%;gap:6px;margin:0 0 12px;padding:4px;border-radius:13px;background:rgba(19,28,44,.94);border:1px solid rgba(169,154,255,.22);box-shadow:none}
+ .page-nav .btn{min-height:40px;padding:8px 13px;font-size:12px}
+ .topbar h2{font-size:24px;line-height:1.2;margin:0 0 4px}
+ .sub{font-size:11px}
+ .top-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 0 2px}
+ .top-actions .btn{min-height:40px}
+ .connection{font-size:9px}
+ .welcome{padding:16px;margin-bottom:12px;border-radius:17px}
+ .welcome h3{font-size:17px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .metric,.panel,.card{padding:13px;border-radius:15px}
+ .metric .value{font-size:clamp(18px,5vw,22px)}
+ .two,.orderdetail,.settings-grid,.client-sections{grid-template-columns:minmax(0,1fr)}
+ .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .quick-action{min-height:104px;padding:12px}
+ .workspace-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;overscroll-behavior-x:contain}
+ .workspace-tabs::-webkit-scrollbar{display:none}
+ .workspace-tab{flex:0 0 auto;min-height:40px}
+ .section{margin:18px 0 9px}
+ .split{align-items:stretch}
+ .split>input{flex:1}
+ .pipeline{grid-template-columns:repeat(9,minmax(245px,82vw));margin-right:-13px;padding:2px 13px 14px 0;scroll-padding-left:0}
+ .pipeline-col{scroll-snap-align:start}
+ .pipeline-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .deal-summary{grid-template-columns:minmax(0,1fr);padding:14px;gap:12px}
+ .deal-summary-money{padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}
+ .client-hero{align-items:flex-start;flex-wrap:wrap;padding:14px}
+ .client-hero-actions{width:100%}
+ .client-hero-actions .btn{flex:1}
+ .formgrid{grid-template-columns:minmax(0,1fr)}
+ .actions{gap:7px}
+ .actions .btn{min-height:42px}
+ .mobilebar{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:fixed;left:9px;right:9px;bottom:calc(7px + env(safe-area-inset-bottom));z-index:50;width:auto;padding:6px;background:rgba(12,19,31,.97);border:1px solid rgba(169,154,255,.28);border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+ .mobilebar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:52px;padding:5px 1px;border:1px solid transparent;border-radius:12px;background:transparent;color:#aab6ca;font-size:10px;font-weight:700;line-height:1.1}
+ .mobilebar button span{font-size:20px;line-height:1}
+ .mobilebar button b{font-size:9px;white-space:nowrap;font-weight:750}
+ .mobilebar button.active{background:linear-gradient(145deg,rgba(169,154,255,.22),rgba(112,97,210,.12));border-color:rgba(169,154,255,.3);color:#f2efff}
+ .mobilebar button[data-more]{background:rgba(255,255,255,.045);border-color:rgba(164,181,211,.13)}
+ .more-backdrop{z-index:55}
+ .more-sheet{bottom:calc(75px + env(safe-area-inset-bottom));max-height:min(76dvh,680px);overflow:auto;z-index:60;padding-bottom:calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+ .more-groups{max-height:none}
+ .more-grid button{min-height:66px}
+ .footer{padding-bottom:8px}
+}
+@media(max-width:390px){
+ .main{padding-left:10px;padding-right:10px}
+ .mobilebar{left:6px;right:6px;gap:2px;padding:5px}
+ .mobilebar button{min-height:50px}
+ .mobilebar button b{font-size:8px}
+ .topbar h2{font-size:22px}
+ .top-actions .btn{padding:8px 9px;font-size:10px}
+ .grid{gap:7px}
+ .metric,.panel,.card{padding:11px}
+ .pipeline{grid-template-columns:repeat(9,minmax(235px,84vw))}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЕ ПРОСТРАНСТВА</div>
 <button class="active" data-page="home"><span class="nav-ico">⌂</span>Главная</button>
@@ -103,7 +209,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 function toast(s){const el=document.getElementById("toast");el.textContent=s;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),2600)}
 async function waitTelegram(){for(let i=0;i<40;i++){tg=window.Telegram?.WebApp||null;if(tg){try{tg.ready();tg.expand()}catch{}if(tg.initData)return tg}await new Promise(r=>setTimeout(r,150))}return tg}
 async function api(action,payload={}){const r=await fetch("/api/dashboard",{method:action?"POST":"GET",headers:{"content-type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:action?JSON.stringify({action,...payload}):undefined});const j=await r.json();if(!r.ok||!j.ok){const err=new Error(j.error||"Ошибка запроса");err.code=j.code;err.canForce=!!j.canForce;throw err}return j}
-async function loadData(){await waitTelegram();if(!tg?.initData){document.getElementById("connection").textContent="НЕТ АВТОРИЗАЦИИ";document.getElementById("view").innerHTML='<div class="notice error">Telegram не передал данные авторизации. Закрой мини-приложение и открой его через меню бота «Открыть кабинет».</div>';return}try{data=await api();document.getElementById("connection").textContent="● ПОДКЛЮЧЕНО";document.getElementById("updated").textContent="Обновлено "+new Date(data.generatedAt).toLocaleString("ru-RU");render()}catch(e){document.getElementById("connection").textContent="ОШИБКА";document.getElementById("view").innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}}
+let loadPromise=null;async function loadData(){if(loadPromise)return loadPromise;loadPromise=(async()=>{await waitTelegram();if(!tg?.initData){document.getElementById("connection").textContent="НЕТ АВТОРИЗАЦИИ";document.getElementById("view").innerHTML='<div class="notice error">Telegram не передал данные авторизации. Закрой мини-приложение и открой его через меню бота «Открыть кабинет».</div>';return}try{const next=await api();data=next;document.getElementById("connection").textContent="● ПОДКЛЮЧЕНО";document.getElementById("updated").textContent="Обновлено "+new Date(data.generatedAt).toLocaleString("ru-RU");render()}catch(e){document.getElementById("connection").textContent="ОШИБКА";document.getElementById("view").innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}})();try{return await loadPromise}finally{loadPromise=null}}
 async function act(action,payload){try{await api(action,payload);toast("Сохранено");await loadData()}catch(e){toast(e.message)}}
 function metric(title,value,hint){return '<div class="metric"><div class="label">'+title+'</div><div class="value">'+value+'</div><div class="hint">'+hint+'</div></div>'}
 function scoreBand(n){return n>=80?{name:"Приоритетный",hint:"Сильное совпадение — стоит откликнуться быстро",cls:"good"}:n>=65?{name:"Перспективный",hint:"Хороший потенциал — проверь бюджет и условия",cls:"stage"}:n>=45?{name:"На проверку",hint:"Есть совпадения, но мало конкретики",cls:""}:{name:"Низкий приоритет",hint:"Слабое совпадение или недостаточно данных",cls:""}}
@@ -123,7 +229,8 @@ function home(){
  '<div><div class="section"><h3>◷ Ближайшие задачи</h3><button class="btn subtle" onclick="go(\'tasks\')">Все задачи →</button></div><div class="panel">'+(tasks.slice(0,4).length?tasks.slice(0,4).map(o=>line(o.title,(o.reminder.note||"Напоминание")+" · "+new Date(o.reminder.dueAt).toLocaleString("ru-RU"),o.id,"openOrder(\'"+esc(o.id)+"\')")).join(""):'<div class="empty">Нет активных напоминаний. Добавь следующее действие к сделке.</div>')+'</div><div class="section"><h3>⚠️ Внимание</h3></div><div class="panel">'+line("Просроченные напоминания",due.length?due.length+" требуют проверки":"Нет просроченных","tasks","go(\'tasks\')")+line("Высокий приоритет",orders.filter(o=>Number(o.score)>=80).length+" заказов с оценкой 80+","orders","go(\'orders\')")+line("Избранное",s.favorites||0+" сохранённых заказов","orders","go(\'orders\')")+'</div><div class="section"><h3>Рабочие пространства</h3></div><div class="panel actions">'+quick("Продажи и CRM","crm","▦")+quick("Поиск и возможности","orders","⌖")+quick("Продукты и активы","products","✧")+quick("Управление","settings","⚙")+'</div></div></div>'+
  '<p class="muted small home-footnote">Кабинет показывает сохранённые данные. Он не гарантирует новые заказы или будущую выручку.</p>';
 }
-function ordersView(){let rows=data.orders.filter(o=>filter==="all"||(filter==="favorites"?o.favorite:filter==="crm"?!!o.status:filter==="priority"?Number(o.score)>=80:filter==="promising"?Number(o.score)>=65:filter==="fit"?Number(o.fit?.score)>=70:o.category===filter));if(search)rows=rows.filter(o=>(o.title+" "+o.description+" "+o.source).toLowerCase().includes(search.toLowerCase()));rows.sort((a,b)=>orderSort==="score"?b.score-a.score:orderSort==="fit"?(Number(b.fit?.score)||0)-(Number(a.fit?.score)||0):orderSort==="old"?a.createdAt-b.createdAt:b.createdAt-a.createdAt);return '<div class="split"><input placeholder="Поиск по заказам и источникам…" value="'+esc(search)+'" oninput="search=this.value;render()"><select style="max-width:155px" onchange="filter=this.value;render()"><option value="all">Все категории</option><option value="priority" '+(filter==="priority"?"selected":"")+'>🔥 Приоритет 80+</option><option value="promising" '+(filter==="promising"?"selected":"")+'>⭐ Перспективные 65+</option><option value="fit">🎯 Подходят мне 70%+</option><option value="sites" '+(filter==="sites"?"selected":"")+'>Сайты</option><option value="bots" '+(filter==="bots"?"selected":"")+'>Боты</option><option value="auto" '+(filter==="auto"?"selected":"")+'>Автоматизация</option><option value="crm" '+(filter==="crm"?"selected":"")+'>Моя CRM</option><option value="favorites" '+(filter==="favorites"?"selected":"")+'>Избранное</option></select></div><div class="field" style="margin-top:10px"><label>Сортировка заявок</label><select onchange="orderSort=this.value;render()"><option value="new" '+(orderSort==="new"?"selected":"")+'>Сначала новые</option><option value="score" '+(orderSort==="score"?"selected":"")+'>Сначала лучшие по оценке</option><option value="fit">Сначала подходящие мне</option><option value="old" '+(orderSort==="old"?"selected":"")+'>Сначала старые</option></select></div><div class="section"><h3>Найденные заявки</h3><span class="muted small">'+rows.length+' записей · оценка релевантности 0–100</span></div><div class="list">'+(rows.length?rows.map(orderCard).join(""):'<div class="empty">Ничего не найдено.</div>')+'</div>'}
+function updateOrderSearch(value){search=value;const input=document.querySelector("#view input[placeholder=\"Поиск по заказам и источникам…\"]");const start=input?.selectionStart??String(value).length;const end=input?.selectionEnd??start;render();const next=document.querySelector("#view input[placeholder=\"Поиск по заказам и источникам…\"]");if(next){next.focus({preventScroll:true});try{next.setSelectionRange(start,end)}catch{}}}
+function ordersView(){let rows=data.orders.filter(o=>filter==="all"||(filter==="favorites"?o.favorite:filter==="crm"?!!o.status:filter==="priority"?Number(o.score)>=80:filter==="promising"?Number(o.score)>=65:filter==="fit"?Number(o.fit?.score)>=70:o.category===filter));if(search)rows=rows.filter(o=>(o.title+" "+o.description+" "+o.source).toLowerCase().includes(search.toLowerCase()));rows.sort((a,b)=>orderSort==="score"?b.score-a.score:orderSort==="fit"?(Number(b.fit?.score)||0)-(Number(a.fit?.score)||0):orderSort==="old"?a.createdAt-b.createdAt:b.createdAt-a.createdAt);return '<div class="split"><input placeholder="Поиск по заказам и источникам…" value="'+esc(search)+'" oninput="updateOrderSearch(this.value)"><select style="max-width:155px" onchange="filter=this.value;render()"><option value="all">Все категории</option><option value="priority" '+(filter==="priority"?"selected":"")+'>🔥 Приоритет 80+</option><option value="promising" '+(filter==="promising"?"selected":"")+'>⭐ Перспективные 65+</option><option value="fit">🎯 Подходят мне 70%+</option><option value="sites" '+(filter==="sites"?"selected":"")+'>Сайты</option><option value="bots" '+(filter==="bots"?"selected":"")+'>Боты</option><option value="auto" '+(filter==="auto"?"selected":"")+'>Автоматизация</option><option value="crm" '+(filter==="crm"?"selected":"")+'>Моя CRM</option><option value="favorites" '+(filter==="favorites"?"selected":"")+'>Избранное</option></select></div><div class="field" style="margin-top:10px"><label>Сортировка заявок</label><select onchange="orderSort=this.value;render()"><option value="new" '+(orderSort==="new"?"selected":"")+'>Сначала новые</option><option value="score" '+(orderSort==="score"?"selected":"")+'>Сначала лучшие по оценке</option><option value="fit">Сначала подходящие мне</option><option value="old" '+(orderSort==="old"?"selected":"")+'>Сначала старые</option></select></div><div class="section"><h3>Найденные заявки</h3><span class="muted small">'+rows.length+' записей · оценка релевантности 0–100</span></div><div class="list">'+(rows.length?rows.map(orderCard).join(""):'<div class="empty">Ничего не найдено.</div>')+'</div>'}
 function setCrmMode(v){if(crmMode!==v)saveNavigationSnapshot();crmMode=v;render()}
 function crmView(){const salesTabs='<div class="actions" style="margin:0 0 14px"><button class="btn '+(crmMode==="pipeline"?"primary":"")+'" onclick="setCrmMode(\'pipeline\')">Сделки</button><button class="btn '+(crmMode==="clients"?"primary":"")+'" onclick="setCrmMode(\'clients\')">Клиенты</button><button class="btn '+(crmMode==="prospects"?"primary":"")+'" onclick="setCrmMode(\'prospects\')">Потенциальные клиенты</button></div>';if(crmMode==="clients")return salesTabs+clientsDirectoryView();if(crmMode==="prospects")return salesTabs+leadsView();const stages=Object.entries(labels);const current=data.orders.filter(o=>o.status);const counts=Object.fromEntries(stages.map(([k])=>[k,current.filter(o=>o.status===k).length]));const total=current.length;const urgency=o=>{const due=o.deadline?Date.parse(o.deadline):NaN;if(!Number.isFinite(due))return {text:"Без дедлайна",cls:"ok",overdue:false,today:false};const now=new Date(),d=new Date(due),today=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();if(due<new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime())return {text:"Просрочено",cls:"late",overdue:true,today:false};if(today)return {text:"Дедлайн сегодня",cls:"today",overdue:false,today:true};return {text:"Срок: "+esc(o.deadline),cls:"ok",overdue:false,today:false}};const priority=o=>{const p=String(o.priority||"").toLowerCase();if(["high","urgent","высокий","срочно"].includes(p))return {text:"Высокий приоритет",cls:"hot"};if(["medium","средний"].includes(p))return {text:"Средний приоритет",cls:"medium"};if(["low","низкий"].includes(p))return {text:"Низкий приоритет",cls:"low"};if(o.score>=80)return {text:"Высокий приоритет",cls:"hot"};if(o.score>=60)return {text:"Средний приоритет",cls:"medium"};return {text:"Обычный приоритет",cls:"low"}};const moveButtons=(o,idx)=>{const prev=idx>0?stages[idx-1]:null,next=idx<stages.length-1?stages[idx+1]:null;return '<div class="actions"><button class="btn" onclick="toggleFavorite(\''+esc(o.id)+'\','+(!o.favorite)+')">'+(o.favorite?'★':'☆')+'</button>'+(prev?'<button class="btn" onclick="quickStage(\''+esc(o.id)+'\',\''+prev[0]+'\')">← '+prev[1]+'</button>':'')+(next?'<button class="btn primary" onclick="quickStage(\''+esc(o.id)+'\',\''+next[0]+'\')">'+next[1]+' →</button>':'')+'<button class="btn" onclick="openOrder(\''+esc(o.id)+'\')">Карточка</button></div>'};const columns=stages.map(([k,v],idx)=>{const rows=current.filter(o=>o.status===k);return '<section class="pipeline-col"><header class="pipeline-head"><div><b>'+v+'</b><div class="muted small">'+(idx+1)+' из 9 этапов</div></div><span class="pipeline-count">'+rows.length+'</span></header><div class="pipeline-cards">'+(rows.length?rows.map(o=>{const u=urgency(o),p=priority(o);return '<article class="pipeline-card '+(u.overdue?"overdue":u.today?"due-today":"")+' priority-'+p.cls+'"><div class="split"><b>'+esc(o.title)+'</b><span class="score">'+o.score+'</span></div><div class="priority-row"><span class="priority '+p.cls+'">'+p.text+'</span><span class="priority '+u.cls+'">'+u.text+'</span></div><p class="desc">'+esc((o.description||"Без описания").slice(0,125))+'</p><div class="pipeline-meta">'+(o.clientName?'<span>👤 '+esc(o.clientName)+'</span>':'')+(o.dealAmount?'<span>💰 '+money(o.dealAmount)+'</span>':'')+'</div>'+moveButtons(o,idx)+'</article>'}).join(""):'<div class="pipeline-empty">Нет сделок</div>')+'</div></section>'}).join("");return salesTabs+'<div class="pipeline-summary"><div><b>'+total+'</b><span>сделок в воронке</span></div><div><b>'+counts.agreed+'</b><span>договорились</span></div><div><b>'+counts.in_progress+'</b><span>в работе</span></div><div><b>'+counts.paid+'</b><span>оплачено</span></div></div><div class="pipeline-tip">Цветные метки показывают приоритет и сроки. Просроченные сделки выделены красным. Приоритет автоматически рассчитан по оценке заявки.</div><div class="pipeline">'+columns+'</div>'}
 function clientsDirectoryView(){const byOrder=Object.fromEntries((data.orders||[]).map(o=>[o.id,o])),leadById=Object.fromEntries((data.leads||[]).map(l=>[l.id,l]));const all=(data.salesClients||[]).map(x=>{const orders=x.orders.map(id=>byOrder[id]).filter(Boolean).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));const leads=x.leads.map(id=>leadById[id]).filter(Boolean);return {...x,dealRows:orders,leadRows:leads,total:orders.reduce((n,o)=>n+Number(o.dealAmount||0),0),received:orders.reduce((n,o)=>n+Number(o.received||0),0)}});const q=clientSearch.trim().toLowerCase();const clients=q?all.filter(c=>[c.name,c.company,c.contact,c.phone,c.email,c.notes,...c.dealRows.map(o=>o.title),...c.leadRows.map(l=>l.name)].join(" ").toLowerCase().includes(q)):all;const total=all.reduce((n,c)=>n+c.total,0),received=all.reduce((n,c)=>n+c.received,0);return duplicatesPanel()+mergeLogPanel()+'<div class="panel" style="margin-bottom:14px"><div class="section"><h3>Новый клиент</h3><span class="muted small">Без привязки к заявке</span></div><div class="formgrid"><div class="field"><label>Имя / название *</label><input id="newClientName" placeholder="Например, Иван или ООО Ромашка"></div><div class="field"><label>Контакт</label><input id="newClientContact" placeholder="@telegram или другой контакт"></div><div class="field"><label>Телефон</label><input id="newClientPhone" placeholder="+7…"></div><div class="field"><label>Email</label><input id="newClientEmail" type="email" placeholder="mail@example.com"></div><div class="field"><label>Компания</label><input id="newClientCompany" placeholder="Название компании"></div></div><div class="field"><label>Заметки</label><textarea id="newClientNotes" placeholder="Откуда пришёл, что обсуждали, особенности…"></textarea></div><button class="btn primary" onclick="createManualClient()">＋ Добавить клиента</button></div><div class="actions" style="margin:0 0 14px"><button class="btn" onclick="crmMode=\'pipeline\';render()">Воронка сделок</button><button class="btn primary" onclick="crmMode=\'clients\';render()">Клиенты</button></div><div class="grid">'+metric("Клиентов",all.length,"Контакты, сделки и лиды в одной базе")+metric("Сделок",all.reduce((n,c)=>n+c.dealRows.length,0),"Связано с клиентами")+metric("Сумма сделок",money(total),"Договорённый бюджет")+metric("Получено",money(received),"Фактические поступления")+'</div><div class="section"><h3>База клиентов</h3><span class="muted small">'+clients.length+' найдено</span></div><div class="field"><input id="clientSearchInput" placeholder="Поиск по имени, контакту, проекту или лиду…" value="'+esc(clientSearch)+'" oninput="clientSearch=this.value;const p=this.selectionStart;render();const i=document.getElementById(\'clientSearchInput\');if(i){i.focus();i.setSelectionRange(p,p)}"></div><div class="list">'+(clients.length?clients.map(c=>{const srcName={contactbook:"Контакт",orders:"Сделки",leads:"Лиды"};return '<article class="card"><div class="split"><div><b>'+esc(c.name||"Без имени")+'</b><div class="muted small">'+esc([c.company,c.contact,c.phone,c.email].filter(Boolean).join(" · ")||"Контактные данные не указаны")+'</div></div><span class="tag">'+esc(c.sources.map(x=>srcName[x]||x).join(" · "))+'</span></div>'+(c.dealRows.length?'<div class="tableline"><span class="muted">Договорено / получено</span><b>'+money(c.total)+' / '+money(c.received)+'</b></div>':'')+'<div class="tableline"><span class="muted">Связано</span><b>'+c.dealRows.length+' сделок · '+c.leadRows.length+' лидов</b></div>'+(c.matchWarnings.length?'<div class="muted small">⚠ '+esc(c.matchWarnings.join(" · "))+'</div>':'')+(c.ambiguous?'<div class="muted small">⚠ Подходит нескольким карточкам — автоматически не привязано</div>':'')+'<div class="actions"><button class="btn primary" onclick="openSalesClient(\''+esc(c.id)+'\')">Профиль клиента</button><button class="btn" onclick="openSalesLinks(\''+esc(c.id)+'\')">Просмотр связей</button></div></article>'}).join(""):'<div class="empty">'+(all.length?"Ничего не найдено.":"Клиенты появятся здесь после добавления контакта, потенциального клиента или заполнения карточки сделки.")+'</div>')+'</div>'}

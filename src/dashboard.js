@@ -642,7 +642,21 @@ async function deleteReminder(id){await act("reminder_delete",{orderId:id})}
 async function saveReminder(id){const v=document.getElementById("reminderDate").value;if(!v)return toast("Укажи дату и время");await act("reminder",{orderId:id,dueAt:new Date(v).getTime(),note:document.getElementById("reminderNote").value})}
 async function toggleFavorite(id,enabled){await act("favorite",{orderId:id,enabled})}
 async function addSource(){const type=document.getElementById("sourceType").value,value=document.getElementById("sourceValue").value.trim();if(!value)return toast("Укажи источник");await act("source_add",{type,value})}
-async function sourceAction(action,type,value){await act(action,{type,value})}
+const sourceActionsPending=new Set();
+async function sourceAction(action,type,value){
+ const key=type+":"+value;
+ if(sourceActionsPending.has(key))return;
+ if(action==="source_delete"&&!confirm("Удалить источник "+(type==="channel"?"@":"")+value+"? Это действие нельзя отменить."))return;
+ sourceActionsPending.add(key);
+ try{
+  const result=await api(action,{type,value});
+  if(!result.sources)throw new Error("Сервер не вернул обновлённый список источников.");
+  data.sources=result.sources;
+  render();
+  toast(action==="source_delete"?"Источник удалён":result.sources.paused.includes(key)?"Источник приостановлен":"Источник включён");
+ }catch(e){toast(e.message)}
+ finally{sourceActionsPending.delete(key)}
+}
 async function saveThreshold(){await act("radar_settings",{threshold:Number(document.getElementById("threshold").value),minBudget:Number(document.getElementById("minBudget")?.value||0),notifyEnabled:!!document.getElementById("notifyEnabled")?.checked,categories:[...(document.getElementById("radarSites")?.checked?["sites"]:[]),...(document.getElementById("radarBots")?.checked?["bots"]:[]),...(document.getElementById("radarAuto")?.checked?["auto"]:[])],excludedKeywords:document.getElementById("radarExcluded")?.value||""})}
 document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b)go(b.dataset.page)});document.getElementById("mobilebar").addEventListener("click",e=>{const more=e.target.closest("[data-more]");if(more){toggleMore();return}const b=e.target.closest("[data-page]");if(b)go(b.dataset.page)});document.getElementById("moreSheet").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b)go(b.dataset.page)});document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMore()});
 applyUiSettings();loadData();document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadData()});

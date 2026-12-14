@@ -442,6 +442,7 @@ async function handleDashboardApi(request,env){
       id:String(order.id||""),title:String(order.title||"Заказ без названия").slice(0,220),
       description:strip(order.description||"").slice(0,1800),url:isHttpUrl(order.url)?order.url:"",
       source:String(order.source||"Не указан").slice(0,100),createdAt:Number(order.createdAt||0),
+      contactHandle:String(order.contactHandle||"").slice(0,32),contactUrl:isHttpUrl(order.contactUrl)?order.contactUrl:"",
       score:scoreOrder(order),fit:fitOrder(order),category,categoryLabel:CATEGORY_NAMES[category]||"Другое",
       status:status||"",statusLabel:CRM_LABELS[status]||"",favorite,
       clientName:String(profile.name||""),clientContact:String(profile.contact||""),contactBookId:String(profile.contactBookId||""),

@@ -385,28 +385,28 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("settings:alert_threshold",String(value));
       return json({ok:true,value});
     }
-    if(action==="source_add"||action==="source_toggle"||action==="source_delete"){
+    if(["source_add","source_toggle","source_pause","source_resume","source_delete"].includes(action)){
       const cfg=await getSources(env);
       if(action==="source_add"){
         const type=body.type==="rss"?"rss":"channel",value=String(body.value||"").trim();
         if(type==="rss"&&!isHttpUrl(value))return json({ok:false,error:"Нужна корректная ссылка http(s)."},400);
-        const normalized=type==="channel"?value.replace(/^@/,""):"";
-        if(type==="channel"&&!/^[a-zA-Z0-9_]{5,32}$/.test(normalized))return json({ok:false,error:"Некорректный username канала."},400);
-        const list=type==="rss"?cfg.rss:cfg.channels,entry=type==="rss"?value:normalized;
+        const entry=type==="channel"?value.replace(/^@/,""):value;
+        if(type==="channel"&&!/^[a-zA-Z0-9_]{5,32}$/.test(entry))return json({ok:false,error:"Некорректный username канала."},400);
+        const list=type==="rss"?cfg.rss:cfg.channels;
         if(!list.includes(entry))list.push(entry);
       }else{
-        const type=body.type==="rss"?"rss":"channel",value=String(body.value||"");
-        const list=type==="rss"?cfg.rss:cfg.channels;
+        const type=body.type==="rss"?"rss":"channel",value=String(body.value||"").trim();
         const entry=type==="channel"?value.replace(/^@/,""):value;
+        const list=type==="rss"?cfg.rss:cfg.channels;
+        if(!list.includes(entry))return json({ok:false,error:"Источник не найден или уже удалён."},404);
+        const key=type+":"+entry;
+        cfg.paused=Array.isArray(cfg.paused)?cfg.paused:[];
         if(action==="source_delete"){
-          if(!list.includes(entry))return json({ok:false,error:"Источник не найден."},404);
           if(type==="rss")cfg.rss=cfg.rss.filter(x=>x!==entry);else cfg.channels=cfg.channels.filter(x=>x!==entry);
-          cfg.paused=(cfg.paused||[]).filter(x=>x!==type+":"+entry);
-        }else{
-          const key=type+":"+entry;
-          cfg.paused=cfg.paused||[];
-          cfg.paused=cfg.paused.includes(key)?cfg.paused.filter(x=>x!==key):[...cfg.paused,key];
-        }
+          cfg.paused=cfg.paused.filter(x=>x!==key);
+        }else if(action==="source_pause"){if(!cfg.paused.includes(key))cfg.paused.push(key);
+        }else if(action==="source_resume"){cfg.paused=cfg.paused.filter(x=>x!==key);
+        }else{cfg.paused=cfg.paused.includes(key)?cfg.paused.filter(x=>x!==key):[...cfg.paused,key];}
       }
       await putSources(env,cfg);
       return json({ok:true,sources:cfg});

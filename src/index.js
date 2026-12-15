@@ -1140,7 +1140,7 @@ async function getSources(env){
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
       if(await env.RADAR_KV.get("sources:seed:direct-v2")!=="1"){
         normalized.channels=[...new Set([...normalized.channels,...DEFAULT_TELEGRAM_CHANNELS])];
-        normalized.paused=[...new Set([...normalized.paused,...["GetClient","program_job"].filter(x=>normalized.channels.includes(x)).map(x=>"channel:"+x)])];
+        normalized.paused=[...new Set([...normalized.paused,...["GetClient","tgram_jobs","golubin_channel","program_job"].filter(x=>normalized.channels.includes(x)).map(x=>"channel:"+x)])];
         await putSources(env,normalized);
         await env.RADAR_KV.put("sources:seed:direct-v2","1");
       }

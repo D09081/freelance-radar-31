@@ -1147,28 +1147,27 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
   else await tg(env,"sendMessage",payload);
 }
 
-// Curated sources for web development, Telegram bots and direct business requests.
-const DEFAULT_TELEGRAM_CHANNELS=["freelancetg_dev","freelancetg_web","ad_unions"];
+// Web Signal Hunter: only user-approved public RSS feeds are scanned.
+// Legacy Telegram/marketplace feeds are archived, not silently re-enabled.
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
   if(raw){
     try{
       const cfg=JSON.parse(raw);
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
-      if(await env.RADAR_KV.get("sources:seed:curated-v3")!=="1"){
-        // Keep a recoverable snapshot before replacing noisy legacy sources.
-        await env.RADAR_KV.put("sources:config:archive:curated-v3",JSON.stringify(normalized));
-        const curated={rss:[],channels:[...DEFAULT_TELEGRAM_CHANNELS],paused:[]};
-        await putSources(env,curated);
-        await env.RADAR_KV.put("sources:seed:curated-v3","1");
-        return curated;
+      if(await env.RADAR_KV.get("sources:seed:web-hunter-v4")!=="1"){
+        await env.RADAR_KV.put("sources:config:archive:web-hunter-v4",JSON.stringify(normalized));
+        const clean={rss:[],channels:[],paused:[]};
+        await putSources(env,clean);
+        await env.RADAR_KV.put("sources:seed:web-hunter-v4","1");
+        return clean;
       }
       return normalized;
     }catch{}
   }
-  const cfg={rss:[],channels:[...DEFAULT_TELEGRAM_CHANNELS],paused:[]};
+  const cfg={rss:[],channels:[],paused:[]};
   await putSources(env,cfg);
-  await env.RADAR_KV.put("sources:seed:curated-v3","1");
+  await env.RADAR_KV.put("sources:seed:web-hunter-v4","1");
   return cfg;
 }
 async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify({rss:cfg.rss||[],channels:cfg.channels||[],paused:cfg.paused||[]}));}
@@ -1452,8 +1451,10 @@ function scoreOrder(order={}) {
   const category=classify(title,description);
   if(category!=="other")score+=15;
 
-  const intent=/(нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|разработать|доработать|написать|подключить|настроить|есть задача|есть проект|техническое задание|ищу специалиста)/i.test(text);
-  if(intent)score+=20;
+  const directIntent=/(ищу исполнителя|ищем исполнителя|ищу разработчика|ищем разработчика|нужен подрядчик|ищем подрядчика|закажу|заказать разработку|нужен сайт|нужен бот|требуется разработать|есть задача|есть проект|техническое задание)/i.test(text);
+  const genericIntent=/(нужен|нужна|нужно|требуется|сделать|создать|разработать|доработать|написать|подключить|настроить|ищу специалиста)/i.test(text);
+  if(directIntent)score+=28;
+  else if(genericIntent)score+=12;
 
   const budget=extractBudget(text);
   if(budget.hasAmount)score+=budget.amount>=10000?20:budget.amount>=3000?14:8;
@@ -1474,7 +1475,8 @@ function scoreOrder(order={}) {
   if(/готов(а|ы)?\s+оплатить|оплата\s+по\s+факту|предоплата|аванс/i.test(text))score+=4;
   if(/бесплатно|за отзыв|без оплаты|тестовое задание|без бюджета|нет бюджета/i.test(text))score-=35;
   if(/за процент|процент от продаж|доля в проекте|бартер|в обмен на|партнерство без оплаты/i.test(text))score-=22;
-  if(/обучение|курс|вакансия|резюме|зарплата|стажировка/i.test(title))score-=35;
+  if(/обучение|курс|вакансия|резюме|зарплата|стажировка|ищу работу|ищу заказчика|ищу клиентов|предлагаю услуги/i.test(text))score-=45;
+  if(/компания|интернет-магазин|салон|клиника|ресторан|производство|магазин/i.test(text))score+=4;
   if(/внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|переведите деньги для начала/i.test(text))score-=40;
   return Math.max(0,Math.min(100,Math.round(score)));
 }

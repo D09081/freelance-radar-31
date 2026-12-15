@@ -427,14 +427,17 @@ async function handleDashboardApi(request,env){
     const raw=await env.RADAR_KV.get(item.name);
     if(!raw)continue;
     let order;try{order=JSON.parse(raw);}catch{continue;}
-    const status=await env.RADAR_KV.get("status:"+chatId+":"+order.id);
+    const [status,profileRaw,favoriteRaw,note,reminderRaw]=await Promise.all([
+      env.RADAR_KV.get("status:"+chatId+":"+order.id),
+      env.RADAR_KV.get("client:"+chatId+":"+order.id),
+      env.RADAR_KV.get("favorite:"+chatId+":"+order.id),
+      env.RADAR_KV.get("note:"+chatId+":"+order.id),
+      env.RADAR_KV.get("reminder:"+chatId+":"+order.id)
+    ]);
     if(status&&Object.prototype.hasOwnProperty.call(stages,status)){stages[status]++;crmCount++;}
-    const profileRaw=await env.RADAR_KV.get("client:"+chatId+":"+order.id);
     let profile={};try{profile=profileRaw?JSON.parse(profileRaw):{};}catch{}
     const finance=profile.finance&&typeof profile.finance==="object"?profile.finance:{};
-    const favorite=!!(await env.RADAR_KV.get("favorite:"+chatId+":"+order.id));
-    const note=await env.RADAR_KV.get("note:"+chatId+":"+order.id);
-    const reminderRaw=await env.RADAR_KV.get("reminder:"+chatId+":"+order.id);
+    const favorite=!!favoriteRaw;
     let reminder=null;try{reminder=reminderRaw?JSON.parse(reminderRaw):null;}catch{}
     received+=Number(finance.received||0);expenses+=Number(finance.expenses||0);dealAmount+=Number(finance.amount||0);balance+=Math.max(0,Number(finance.amount||0)-Number(finance.received||0));expectedProfit+=Number(finance.amount||0)-Number(finance.expenses||0);for(const payment of (Array.isArray(finance.payments)?finance.payments:[])){const m=ensureMonth(monthKey(payment.date));m.received+=Number(payment.amount||0);m.payments++;}if(Number(finance.expenses||0))ensureMonth(monthKey(finance.updatedAt)).expenses+=Number(finance.expenses||0);
     const category=classify(order.title||"",order.description||"");

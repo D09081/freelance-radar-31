@@ -507,7 +507,7 @@ h1,h2,h3,h4,h5,p,small,b,strong,span,label,a,li,.desc,.sub,.hint,.muted,.sourceu
 h1,h2,h3,h4,h5,p{max-width:100%;line-height:1.35}
 button,.btn,[role="button"]{
  max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;
- line-height:1.25;text-align:center;flex-shrink:0;
+ line-height:1.25;text-align:center;flex-shrink:1;
 }
 input,textarea,select{display:block;width:100%;max-width:100%;min-width:0}
 img,svg,video,canvas{max-width:100%;height:auto}

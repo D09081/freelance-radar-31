@@ -265,6 +265,44 @@ body{background:radial-gradient(850px 520px at 88% -12%,rgba(45,180,167,.18),tra
 .source-add-card>small{display:block;color:var(--muted);font-size:10px;margin-top:9px}.source-paused-list{margin-top:10px;padding:11px 13px;border:1px solid var(--line);border-radius:13px;color:var(--muted);font-size:11px}.source-paused-list summary{cursor:pointer}
 .source-empty{padding:18px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:11px}.source-empty.compact{padding:10px 13px}.source-empty p{margin:0}
 @media(max-width:600px){.source-manager-card{align-items:flex-start;flex-wrap:wrap}.source-manager-info{width:calc(100% - 50px)}.source-manager-actions{width:100%;padding-left:48px}.source-add-form{grid-template-columns:1fr}.page-nav .btn{min-height:36px}.source-manager-actions .btn{flex:1}}
+
+/* Unified premium visual system */
+:root{--bg:#080d16;--surface:#101a28;--surface2:#142235;--line:rgba(160,184,211,.13);--text:#edf5ff;--muted:#91a2b8;--accent:#70dfd0;--accentSoft:rgba(112,223,208,.11);--green:#73ddb0;--red:#f18b9a;--radius:18px}
+body{background:radial-gradient(1000px 600px at 8% -18%,rgba(54,130,148,.18),transparent 58%),radial-gradient(900px 540px at 100% 0%,rgba(88,94,164,.13),transparent 60%),#080d16}
+.sidebar{background:rgba(9,16,26,.88);border-right-color:rgba(157,188,216,.1);box-shadow:12px 0 42px rgba(0,0,0,.12)}
+.logo{background:linear-gradient(145deg,#8af0dc,#438fa6);box-shadow:0 9px 28px rgba(68,190,174,.22);color:#08202a}
+.nav button{border-radius:13px;padding:11px 13px}.nav button.active{background:linear-gradient(100deg,rgba(112,223,208,.15),rgba(112,223,208,.045));border-color:rgba(112,223,208,.2);color:#e8fffb}
+.nav button.active .nav-ico{color:var(--accent)}
+.topbar{padding:0 0 17px;border-bottom:1px solid var(--line)}
+.topbar h2{letter-spacing:-.035em;font-weight:760}
+.panel,.metric,.section,.source-primary-card,.source-add-card,.source-quality-card,.sources-hero,.source-manager-card,.deal-summary,.order,.client-card,.task-card,.settings-card{border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,rgba(20,34,51,.94),rgba(13,23,36,.97));box-shadow:0 12px 32px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.025)}
+.metric{padding:17px 18px}.metric .value{letter-spacing:-.04em}
+.btn{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.035);color:var(--text);transition:transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.btn:hover{transform:translateY(-1px);border-color:rgba(112,223,208,.35);background:rgba(112,223,208,.08);box-shadow:0 7px 18px rgba(0,0,0,.14)}
+.btn.primary{background:linear-gradient(135deg,#83ead8,#4aaea9);border-color:transparent;color:#06252b;font-weight:800}
+.btn.danger{color:#f3a0aa}
+input,textarea,select{border:1px solid var(--line)!important;border-radius:12px!important;background:rgba(4,11,20,.55)!important;color:var(--text)!important}
+input:focus,textarea:focus,select:focus{outline:none;border-color:rgba(112,223,208,.55)!important;box-shadow:0 0 0 3px rgba(112,223,208,.09)}
+.tag,.pill,.badge{border-radius:999px}
+.quick-action{background:linear-gradient(145deg,rgba(112,223,208,.09),rgba(15,26,40,.96));border-color:var(--line);border-radius:17px}
+.quick-action>span{background:rgba(112,223,208,.13);color:var(--accent)}
+.workspace-tabs{background:rgba(13,23,36,.72);border-color:var(--line);border-radius:15px}
+.workspace-tab{border-radius:11px}.workspace-tab.active{background:var(--accentSoft);color:var(--accent)}
+.mobilebar{background:rgba(8,15,25,.94);border-top:1px solid var(--line);backdrop-filter:blur(20px)}
+.mobilebar button{color:var(--muted);border-radius:13px}.mobilebar button.active{background:var(--accentSoft);color:var(--accent);border-color:rgba(112,223,208,.2)}
+.more-sheet{background:rgba(12,22,35,.98);border:1px solid var(--line);box-shadow:0 -18px 60px rgba(0,0,0,.38)}
+.sources-hero{background:radial-gradient(500px 220px at 90% 0%,rgba(112,223,208,.14),transparent 70%),linear-gradient(135deg,#13283a,#101a2a);padding:24px}
+.sources-hero h3{font-size:clamp(20px,3vw,27px);letter-spacing:-.04em}
+.source-primary-card,.source-add-card,.source-quality-card{padding:18px}
+.source-manager-card{background:linear-gradient(145deg,rgba(22,39,57,.95),rgba(13,23,36,.98));transition:border-color .18s,transform .18s}
+.source-manager-card:hover{border-color:rgba(112,223,208,.27);transform:translateY(-1px)}
+.source-manager-icon{background:rgba(112,223,208,.12);color:var(--accent)}
+.source-count,.source-status-pill{border-radius:999px}
+.source-add-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.source-add-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--accentSoft);color:var(--accent);font-size:20px}
+.section h3,.source-quality-card h3,.source-manager-section h3{letter-spacing:-.025em}
+@media(prefers-reduced-motion:no-preference){.panel,.metric,.quick-action,.source-manager-card{animation:fr31-rise .32s ease both}@keyframes fr31-rise{from{opacity:.82;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}
+@media(max-width:600px){.main{padding-top:18px}.sources-hero{padding:18px}.source-primary-card,.source-add-card,.source-quality-card{padding:14px}.source-manager-actions .btn{min-width:0}}
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>
@@ -436,7 +474,7 @@ function sourcesView(){
  const health=(data.sourceStatuses||[]).find(x=>x.key==="api:openradar")?.health;
  const status=health?.status==="up"?["Работает","good"]:health?.status==="down"?["Ошибка","bad"]:health?.status==="warning"?["Нестабильно","warn"]:["Ожидает проверки","neutral"];
  const checked=health?.lastChecked?"Проверено: "+new Date(health.lastChecked).toLocaleString("ru-RU"):"Проверка запустится по расписанию.";
- const card=(type,value,stopped)=>'<article class="source-manager-card"><div class="source-manager-icon">'+(type==="channel"?"✈":"◉")+'</div><div class="source-manager-info"><b>'+(type==="channel"?"Telegram · @"+esc(value):"RSS / Atom")+'</b><span>'+(type==="channel"?"Публичная лента Telegram":esc(value))+'</span><small>'+(stopped?"Приостановлен":"Включён в автоматический сбор")+'</small></div><div class="source-manager-actions">'+(stopped?'<button class="btn" onclick="sourceAction(\'source_resume\',\''+type+'\',\''+esc(value)+'\')">Включить</button>':'<button class="btn" onclick="sourceAction(\'source_pause\',\''+type+'\',\''+esc(value)+'\')">Пауза</button>')+'<button class="btn danger" onclick="sourceAction(\'source_delete\',\''+type+'\',\''+esc(value)+'\')">Удалить</button></div></article>';
+ const card=(type,value,stopped)=>'<article class="source-manager-card"><div class="source-manager-icon">'+(type==="channel"?"✈":"◉")+'</div><div class="source-manager-info"><b>'+(type==="channel"?"Telegram · @"+esc(value):"RSS / Atom")+'</b><span>'+(type==="channel"?"Публичная лента Telegram":esc(value))+'</span><small>'+(stopped?"Приостановлен":"Включён в автоматический сбор")+'</small></div><div class="source-manager-actions">'+(type==="channel"?'<button class="btn" onclick="editTelegramChannel(\''+esc(value)+'\')">Изменить</button>':'')+(stopped?'<button class="btn" onclick="sourceAction(\'source_resume\',\''+type+'\',\''+esc(value)+'\')">Включить</button>':'<button class="btn" onclick="sourceAction(\'source_pause\',\''+type+'\',\''+esc(value)+'\')">Пауза</button>')+'<button class="btn danger" onclick="sourceAction(\'source_delete\',\''+type+'\',\''+esc(value)+'\')">Удалить</button></div></article>';
  const empty=label=>'<div class="source-empty compact"><p>'+label+'</p></div>';
  return '<section class="sources-hero"><div class="sources-eyebrow">ЦЕНТР ИСТОЧНИКОВ</div><div class="sources-hero-row"><div><h3>Все источники в одном месте</h3><p>Основной поиск, публичные Telegram-каналы и RSS-ленты управляются отдельно. Для каждого доступны пауза и удаление.</p></div><div class="sources-orb">◎</div></div><div class="sources-main-status"><span class="source-status-pill '+status[1]+'">'+status[0]+'</span><span>'+esc(checked)+'</span></div></section>'+
  '<div class="sources-stats">'+metric("Основной поиск","1","OpenRadar · встроен")+metric("Telegram",activeTg.length,"Активные каналы")+metric("RSS / Atom",activeRss.length,"Активные ленты")+'</div>'+
@@ -797,6 +835,19 @@ async function saveReminder(id){const v=document.getElementById("reminderDate").
 async function toggleFavorite(id,enabled){await act("favorite",{orderId:id,enabled})}
 async function clearCustomSources(){if(!confirm("Удалить все дополнительные RSS-ленты? Основной OpenRadar останется активным."))return;try{const result=await api("source_clear_custom",{});data.sources=result.sources;writeDashboardCache(data);render();toast("Дополнительные источники очищены")}catch(e){toast(e.message)}}
 async function addSource(){const type=document.getElementById("sourceType").value,value=document.getElementById("sourceValue").value.trim();if(!value)return toast("Укажи источник");await act("source_add",{type,value})}
+async function editTelegramChannel(oldValue){
+ const entered=prompt("Новый username публичного Telegram-канала:", "@"+oldValue);
+ if(entered===null)return;
+ const value=entered.trim().replace(/^@/,"");
+ if(!value)return toast("Username не может быть пустым");
+ if(value===oldValue)return;
+ try{
+  const result=await api("source_edit",{type:"channel",oldValue,value});
+  if(!result.sources)throw new Error("Сервер не вернул обновлённый список источников");
+  data.sources=result.sources;writeDashboardCache(data);render();
+  toast("Канал обновлён: @"+value);
+ }catch(e){toast(e.message)}
+}
 const sourceActionsPending=new Set();
 async function sourceAction(action,type,value){
  const key=type+":"+value;

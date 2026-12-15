@@ -1739,5 +1739,5 @@ async function tg(env,method,payload) {
   return await r.json();
 }
 function json(data,status=200) {
-  return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8"}});
+  return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store, no-cache, must-revalidate, max-age=0","pragma":"no-cache","expires":"0","cdn-cache-control":"no-store","cloudflare-cdn-cache-control":"no-store"}});
 }

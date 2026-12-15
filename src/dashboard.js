@@ -605,6 +605,27 @@ img,svg,video,canvas{max-width:100%;height:auto}
   .btn,.actions button,.deal-shortcuts .btn{font-size:10px;padding:8px 7px}
   .actions button{flex-basis:100%}
 }
+
+/* Premium visual refinement: tighter typography, resilient cards, refined surfaces */
+:root{--bg:#080b12;--surface:#101622;--surface2:#151d2b;--line:#263246;--accent:#a99aff;--radius:17px}
+body{background:radial-gradient(850px 460px at 80% -12%,rgba(124,101,224,.19),transparent 65%),radial-gradient(620px 360px at -15% 30%,rgba(66,120,150,.08),transparent 65%),var(--bg);letter-spacing:-.08px}
+.app-shell{max-width:1600px}.sidebar{background:rgba(9,13,21,.88);border-right-color:rgba(166,174,205,.10)}
+.logo{background:linear-gradient(145deg,#c3b8ff,#7766db);box-shadow:0 8px 28px rgba(130,110,255,.28)}
+.nav button,.btn,.workspace-tab,.quick-action,.metric,.panel,.card,.order,.pipeline-col,.pipeline-card,.more-grid button{transition:background .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.metric,.panel,.card{background:linear-gradient(155deg,rgba(22,29,43,.96),rgba(14,19,29,.98));border-color:rgba(139,155,183,.17);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.metric:hover,.panel:hover,.card:hover{border-color:rgba(169,154,255,.28)}
+.welcome,.deal-summary{border-color:rgba(169,154,255,.24);background:linear-gradient(115deg,rgba(139,119,255,.16),rgba(18,24,36,.94) 62%,rgba(90,194,159,.06));box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.btn,.workspace-tab,.segmented button{border-color:rgba(139,155,183,.19);background:rgba(22,29,42,.86);border-radius:11px;font-weight:600}
+.btn.primary{background:linear-gradient(135deg,#b7aaff,#8c7bf0);border-color:#a99aff;color:#11101a;box-shadow:0 5px 16px rgba(139,119,255,.18)}
+.btn:hover,.workspace-tab:hover{box-shadow:0 5px 18px rgba(0,0,0,.18);border-color:rgba(169,154,255,.45)}
+input,textarea,select{background:#0b111b;border-color:#2a3547;border-radius:11px;line-height:1.45;overflow-wrap:anywhere}
+.order,.pipeline-card{background:linear-gradient(145deg,#151d2b,#101620);border-color:#2a3546}
+.order h4,.pipeline-card b,.client-hero h3{overflow-wrap:anywhere;word-break:normal;line-height:1.4}
+.desc,.sub,.setting-help{overflow-wrap:anywhere;word-break:normal}
+/* Compact CRM: keep client records and deal pipeline readable without oversized cards */
+.pipeline-summary{gap:7px}.pipeline-summary .metric{padding:11px 12px}.pipeline-summary .metric .value{font-size:clamp(16px,1.8vw,21px);margin-top:5px}.pipeline{gap:7px}.pipeline-col{padding:8px;border-radius:12px}.pipeline-card{padding:9px;border-radius:11px}.pipeline-card .desc{font-size:9px;line-height:1.4;margin:5px 0}.pipeline-card .pipeline-meta{font-size:9px;line-height:1.35}.pipeline-card .actions{gap:5px;margin-top:7px}.pipeline-card .actions button{font-size:9px;min-height:32px;padding:6px 7px}.client-hero{padding:15px;gap:11px}.client-hero h3{font-size:15px}.client-hero .metric{padding:10px}.deal-summary{padding:15px}.deal-summary-main>b{font-size:15px}.deal-summary-money>b{font-size:21px}
+@media(max-width:760px){.main{padding-top:15px}.metric,.panel,.card{padding:12px}.pipeline-col{padding:8px}.pipeline-card{padding:9px}.pipeline-card .actions button{font-size:9px}.client-hero{padding:13px}.deal-summary{padding:13px}}
+@media(max-width:380px){.topbar h2{font-size:19px}.section h3{font-size:12px}.metric .label{font-size:9px}.pipeline-card b{font-size:10px}}
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>

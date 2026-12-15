@@ -622,7 +622,6 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <button data-page="businesshunter"><span>◎</span><b>Поиск компаний</b><small>Прямые клиенты и контакты</small></button>
 </div></div>
 <div class="more-group"><div class="more-group-title">Рабочие инструменты</div><div class="more-grid">
-<button data-page="finance"><span>₽</span><b>Финансы</b><small>Платежи и прибыль</small></button>
 <button data-page="tasks"><span>◷</span><b>Задачи</b><small>Следующие действия</small></button>
 </div></div>
 <div class="more-group"><div class="more-group-title">Управление</div><div class="more-grid">

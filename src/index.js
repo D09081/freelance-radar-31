@@ -473,7 +473,12 @@ async function handleDashboardApi(request,env){
   }
   if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
   const clientKeys=await env.RADAR_KV.list({prefix:"contactbook:"+chatId+":",limit:1000});
-  const clientReads=await Promise.all(clientKeys.keys.map(async item=>{try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");return client&&client.id?client:null;}catch{return null;}}));
+  const clientReads=[];
+  for(let i=0;i<clientKeys.keys.length;i+=100){
+    const batch=clientKeys.keys.slice(i,i+100);
+    const results=await Promise.all(batch.map(async item=>{try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");return client&&client.id?client:null;}catch{return null;}}));
+    clientReads.push(...results);
+  }
   const clients=clientReads.filter(Boolean);
   clients.sort((a,b)=>(Number(b.updatedAt)||Number(b.createdAt)||0)-(Number(a.updatedAt)||Number(a.createdAt)||0));
   const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});

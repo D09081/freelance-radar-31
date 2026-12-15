@@ -32,6 +32,21 @@ const REQUEST_PATTERNS = [
   /нужен|нужна|нужно|требуется|ищу исполнителя|ищем исполнителя|закажу|заказать|сделать|создать|создание|разработать|разработка|доработать|доработка|написать|подключить|настроить|ищу специалиста|есть задача|есть проект|техническое задание|сайт под ключ|бот под ключ/i
 ];
 
+// Reject freelancer self-promotion: the radar is for buyers looking for a contractor.
+const SELF_PROMOTION_PATTERNS = [
+  /предлагаю\s+(?:свои\s+)?услуг/i,
+  /оказываю\s+услуг/i,
+  /ищу\s+(?:новых\s+)?(?:клиентов|заказчиков|заказы|проекты)/i,
+  /ищу\s+заказ\b/i,
+  /готов(?:а|ы)?\s+взять\s+(?:заказ|проект)/i,
+  /возьму\s+(?:заказ|проект)/i,
+  /есть\s+свободн(?:ое|ые)\s+врем/i,
+  /открыт(?:а|ы)?\s+к\s+заказ/i,
+  /набираю\s+клиент/i,
+  /мои\s+услуг/i,
+  /портфолио\s+работ/i
+];
+
 const CATEGORY_LABELS = {
   sites: "🌐 САЙТЫ",
   bots: "🤖 БОТЫ",
@@ -1413,6 +1428,7 @@ function isRelevantOrder(title="", description="", link="") {
   const combined = (cleanTitle+" "+cleanDescription).toLowerCase();
   if (!cleanTitle || !isHttpUrl(link)) return false;
   if (REJECT_TITLE_PATTERNS.some(pattern=>pattern.test(cleanTitle))) return false;
+  if (SELF_PROMOTION_PATTERNS.some(pattern=>pattern.test(combined))) return false;
   const categoryScores = {sites:0,bots:0,auto:0};
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
     for (const keyword of keywords) {
@@ -1607,7 +1623,7 @@ async function recordOrderStats(env,order){
 async function getRadarSettings(env){const [thresholdRaw,minBudgetRaw,enabledRaw,categoriesRaw,excludedRaw]=await Promise.all([env.RADAR_KV.get("settings:alert_threshold"),env.RADAR_KV.get("settings:radar_min_budget"),env.RADAR_KV.get("settings:radar_notify_enabled"),env.RADAR_KV.get("settings:radar_categories"),env.RADAR_KV.get("settings:radar_excluded")]);const threshold=Number(thresholdRaw),minBudget=Number(minBudgetRaw);let categories=["sites","bots","auto"];try{const parsed=JSON.parse(categoriesRaw||"null");if(Array.isArray(parsed))categories=parsed.filter(x=>["sites","bots","auto"].includes(x));}catch{}return {threshold:Number.isInteger(threshold)&&threshold>=50&&threshold<=95?threshold:75,minBudget:Number.isFinite(minBudget)&&minBudget>=0?Math.min(100000000,minBudget):0,notifyEnabled:enabledRaw!=="0",categories,excludedKeywords:String(excludedRaw||"").slice(0,1000)};}
 function radarOrderAllowed(settings,order={}){const category=classify(order.title||"",order.description||"");if(!settings.categories.includes(category))return false;const text=(strip(order.title||"")+" "+strip(order.description||"")).toLowerCase();const excluded=String(settings.excludedKeywords||"").split(/[\n,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);return !excluded.some(term=>text.includes(term));}
 async function getAlertThreshold(env){return (await getRadarSettings(env)).threshold;}
-function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return /(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
+function isLowQualityOrder(title="",description=""){const text=(strip(title)+" "+strip(description)).toLowerCase();return SELF_PROMOTION_PATTERNS.some(pattern=>pattern.test(text))||/(бесплатно|без оплаты|за отзыв|тестовое задание|оплата после регистрации|внесите предоплату|оплатите доступ|гарантированный заработок|пассивный доход без вложений|пирамида|казино|ставки|крипто.?сигнал)/i.test(text);}
 async function sendStats(env,chatId){
   const total=Number(await env.RADAR_KV.get("stats:total")||0);
   const rejected=Number(await env.RADAR_KV.get("stats:rejected")||0);

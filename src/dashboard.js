@@ -178,20 +178,52 @@ textarea{min-height:92px}
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
- .source-recommend-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.source-recommend{padding:14px}.source-recommend h3{margin:12px 0 4px;font-size:15px}.source-recommend p{margin:8px 0}.source-recommend .btn{margin-top:8px}.source-paused,.source-add{margin-top:12px}.source-paused summary,.source-add summary{cursor:pointer;font-weight:750;color:var(--text);padding:3px}.source-paused[open],.source-add[open]{padding:14px}.source-paused .source,.source-add .field{margin-top:12px}@media(max-width:760px){.source-recommend-grid{grid-template-columns:1fr}}</style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
-<div class="nav-label">ОСНОВНОЙ РАБОЧИЙ ЦИКЛ</div>
-<button class="active" data-page="home"><span class="nav-ico">⌂</span>Обзор и приоритеты</button>
-<button data-page="businesshunter"><span class="nav-ico">◎</span>Поиск компаний</button>
-<button data-page="clientradar"><span class="nav-ico">⌕</span>Аудит и возможности</button>
+ .source-recommend-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.source-recommend{padding:14px}.source-recommend h3{margin:12px 0 4px;font-size:15px}.source-recommend p{margin:8px 0}.source-recommend .btn{margin-top:8px}.source-paused,.source-add{margin-top:12px}.source-paused summary,.source-add summary{cursor:pointer;font-weight:750;color:var(--text);padding:3px}.source-paused[open],.source-add[open]{padding:14px}.source-paused .source,.source-add .field{margin-top:12px}@media(max-width:760px){.source-recommend-grid{grid-template-columns:1fr}}/* Personal workspace refresh */
+:root{--bg:#090d15;--surface:#101722;--surface2:#172131;--line:rgba(151,168,195,.13);--accent:#a99aff;--accentSoft:rgba(169,154,255,.13);--radius:19px}
+body{background:radial-gradient(850px 460px at 82% -8%,rgba(130,105,255,.17),transparent 65%),radial-gradient(650px 380px at 0% 40%,rgba(62,126,150,.07),transparent 68%),#090d15}
+.app-shell{grid-template-columns:250px minmax(0,1fr);max-width:1600px}
+.sidebar{padding:27px 15px 20px;background:rgba(10,15,24,.92);border-right:1px solid rgba(169,154,255,.12)}
+.brand{padding:2px 9px 28px}.logo{width:44px;height:44px;border-radius:15px;box-shadow:0 10px 30px rgba(130,110,255,.3)}
+.brand h1{font-size:15px;letter-spacing:-.25px}.nav{gap:5px}.nav .nav-label{padding:17px 11px 6px;font-size:9px;letter-spacing:1.55px}
+.nav button{min-height:43px;padding:10px 12px;border-radius:13px;font-size:12px;transition:background .16s,border-color .16s,color .16s}
+.nav button .nav-ico{width:21px;font-size:16px}.nav button.active{background:linear-gradient(100deg,rgba(169,154,255,.2),rgba(169,154,255,.075));border-color:rgba(169,154,255,.24);box-shadow:inset 3px 0 #a99aff}
+.nav button[data-page="sources"] .nav-ico{color:#74d7bd}
+.sidebar-bottom{border-color:rgba(169,154,255,.12);font-size:10px}
+.main{padding:29px clamp(17px,3.2vw,48px) 55px}
+.topbar{padding:0 0 17px;border-bottom:1px solid rgba(151,168,195,.1);margin-bottom:22px}
+.topbar h2{font-size:27px;letter-spacing:-.9px}.sub{font-size:11px}
+.page-nav{margin-bottom:10px}.page-nav .btn{border-radius:10px}
+.connection{border-color:rgba(98,214,165,.23);background:rgba(98,214,165,.07)}
+.welcome{border-color:rgba(169,154,255,.2);background:linear-gradient(115deg,rgba(127,108,222,.19),rgba(18,25,38,.96) 58%,rgba(68,159,141,.08));box-shadow:0 16px 38px rgba(0,0,0,.14)}
+.welcome h3{font-size:19px;letter-spacing:-.45px}.welcome p{font-size:11px;max-width:650px;line-height:1.65}
+.metric,.panel,.card{background:linear-gradient(155deg,rgba(19,28,42,.98),rgba(14,20,30,.98));border-color:rgba(151,168,195,.14);box-shadow:0 12px 30px rgba(0,0,0,.13)}
+.metric{padding:17px}.metric .value{font-size:clamp(20px,2.2vw,27px)}
+.section{margin:25px 0 12px}.section h3{font-size:14px;letter-spacing:-.15px}
+.btn{border-radius:11px;transition:transform .15s,border-color .15s,background .15s}.btn:active,.quick-action:active{transform:scale(.985)}
+.btn.primary{background:linear-gradient(135deg,#b4a8ff,#8e7bf0);border-color:#a99aff;box-shadow:0 7px 20px rgba(138,119,235,.19)}
+.order,.radar-order,.pipeline-col{background:linear-gradient(150deg,#141d2a,#101722);border-color:rgba(151,168,195,.15)}
+.source-recommend-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.source-recommend{background:linear-gradient(150deg,#182235,#111823)}
+.more-sheet{border:1px solid rgba(169,154,255,.2);background:rgba(13,19,29,.98);backdrop-filter:blur(22px)}
+.more-title{font-size:16px;letter-spacing:-.3px}
+.mobilebar button{border-radius:12px;min-height:48px}.mobilebar button.active{background:rgba(169,154,255,.13);color:#c8beff}
+.mobilebar button[data-page="sources"] span{color:#74d7bd}
+@media(max-width:1000px){.app-shell{grid-template-columns:218px minmax(0,1fr)}.sidebar{padding-left:12px;padding-right:12px}.main{padding-left:22px;padding-right:22px}.source-recommend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.app-shell{display:block}.main{padding:15px 13px calc(105px + env(safe-area-inset-bottom))}.topbar{align-items:flex-start;padding-bottom:13px;margin-bottom:16px}.topbar h2{font-size:23px}.top-actions{flex-wrap:wrap;justify-content:flex-end}.connection{font-size:8px}.welcome{padding:16px;margin-bottom:12px}.welcome h3{font-size:17px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric,.panel,.card{padding:13px}.source-recommend-grid{grid-template-columns:1fr}.mobilebar{grid-template-columns:repeat(5,minmax(0,1fr));padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:rgba(9,14,23,.96);border-top:1px solid rgba(169,154,255,.16);box-shadow:0 -10px 30px rgba(0,0,0,.2)}.mobilebar button{font-size:9px;padding:5px 1px}.mobilebar button span{font-size:17px}.more-sheet{max-height:76vh;overflow:auto}}
+@media(max-width:380px){.main{padding-left:10px;padding-right:10px}.topbar h2{font-size:21px}.mobilebar button{font-size:8px}}
+</style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
+<div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
+<button class="active" data-page="home"><span class="nav-ico">⌂</span>Обзор</button>
+<button data-page="orders"><span class="nav-ico">⌕</span>Лента заказов</button>
+<button data-page="sources"><span class="nav-ico">◉</span>Источники</button>
 <button data-page="crm"><span class="nav-ico">▦</span>Клиенты и сделки</button>
-<button data-page="orders"><span class="nav-ico">↘</span>Входящие заказы</button>
-<div class="nav-label">РАБОЧИЕ ИНСТРУМЕНТЫ</div>
-<button data-page="tasks"><span class="nav-ico">◷</span>Следующие действия</button>
-<button type="button" onclick="toggleMore()"><span class="nav-ico">•••</span>Настройки и отчёты</button>
-</nav><div class="sidebar-bottom">Личный рабочий контур<br>Freelance Radar 31 · v2</div></aside><main class="main"><header class="topbar"><div class="topbar-left"><div class="page-nav"><button class="btn back-btn" onclick="goBack()" title="Вернуться на предыдущую страницу">← Назад</button><button class="btn subtle home-btn" onclick="goHome()" title="На главную">⌂ Кабинет</button></div><h2 id="pageTitle">Обзор</h2><p class="sub" id="updated">Загружаем данные…</p></div><div class="top-actions"><div class="connection" id="connection">ПОДКЛЮЧЕНИЕ</div><button class="btn" onclick="loadData()">↻ Обновить</button></div></header><section id="view" class="view"></section><div class="footer">Freelance Radar 31 · приватный рабочий кабинет</div></main></div><nav class="mobilebar" id="mobilebar" aria-label="Основная навигация"><button type="button" data-page="home" aria-label="Главная"><span>⌂</span><b>Обзор</b></button><button type="button" data-page="businesshunter" aria-label="Поиск компаний"><span>◎</span><b>Компании</b></button><button type="button" data-page="crm" aria-label="CRM"><span>▦</span><b>CRM</b></button><button type="button" data-page="orders" aria-label="Заказы"><span>↘</span><b>Заказы</b></button><button type="button" data-more="1" id="moreButton" aria-label="Дополнительные разделы"><span>☰</span><b>Ещё</b></button></nav><div class="more-backdrop hidden" id="moreBackdrop" onclick="closeMore()"></div><section class="more-sheet hidden" id="moreSheet" aria-label="Дополнительные разделы"><div class="more-handle"></div><div class="more-title">Рабочие пространства</div>
+<button data-page="businesshunter"><span class="nav-ico">◎</span>Поиск компаний</button>
+<button data-page="tasks"><span class="nav-ico">◷</span>Задачи</button>
+<div class="nav-label">НАСТРОЙКИ</div>
+<button type="button" onclick="toggleMore()"><span class="nav-ico">⚙</span>Управление и отчёты</button>
+</nav><div class="sidebar-bottom">Личный рабочий контур<br>Freelance Radar 31 · v2</div></aside><main class="main"><header class="topbar"><div class="topbar-left"><div class="page-nav"><button class="btn back-btn" onclick="goBack()" title="Вернуться на предыдущую страницу">← Назад</button><button class="btn subtle home-btn" onclick="goHome()" title="На главную">⌂ Кабинет</button></div><h2 id="pageTitle">Обзор</h2><p class="sub" id="updated">Загружаем данные…</p></div><div class="top-actions"><div class="connection" id="connection">ПОДКЛЮЧЕНИЕ</div><button class="btn" onclick="loadData()">↻ Обновить</button></div></header><section id="view" class="view"></section><div class="footer">Freelance Radar 31 · приватный рабочий кабинет</div></main></div><nav class="mobilebar" id="mobilebar" aria-label="Основная навигация"><button type="button" data-page="home" aria-label="Обзор"><span>⌂</span><b>Обзор</b></button><button type="button" data-page="orders" aria-label="Заказы"><span>⌕</span><b>Заказы</b></button><button type="button" data-page="sources" aria-label="Источники"><span>◉</span><b>Источники</b></button><button type="button" data-page="crm" aria-label="Клиенты"><span>▦</span><b>CRM</b></button><button type="button" data-more="1" id="moreButton" aria-label="Дополнительные разделы"><span>☰</span><b>Ещё</b></button></nav><div class="more-backdrop hidden" id="moreBackdrop" onclick="closeMore()"></div><section class="more-sheet hidden" id="moreSheet" aria-label="Дополнительные разделы"><div class="more-handle"></div><div class="more-title">Дополнительные инструменты</div>
 <div class="more-groups">
-<div class="more-group"><div class="more-group-title">Поиск и продажи</div><div class="more-grid"><button data-page="businesshunter"><span>◎</span><b>Поиск компаний</b><small>Публичные контакты и потребности</small></button><button data-page="clientradar"><span>⌖</span><b>Аудит сайтов</b><small>Проверка и предложения</small></button><button data-page="tasks"><span>◷</span><b>Задачи</b><small>Следующие действия</small></button></div></div>
-<div class="more-group"><div class="more-group-title">Управление</div><div class="more-grid"><button data-page="finance"><span>₽</span><b>Финансы</b><small>Платежи и прибыль</small></button><button data-page="analytics"><span>⌁</span><b>Аналитика</b><small>Результаты источников и сделок</small></button><button data-page="settings"><span>⚙</span><b>Настройки</b><small>Фильтры и уведомления</small></button></div></div>
+<div class="more-group"><div class="more-group-title">Поиск и продажи</div><div class="more-grid"><button data-page="clientradar"><span>⌖</span><b>Аудит сайтов</b><small>Проверка и предложения</small></button><button data-page="tasks"><span>◷</span><b>Задачи</b><small>Следующие действия</small></button></div></div><div class="more-group"><div class="more-group-title">Управление</div><div class="more-grid"><button data-page="finance"><span>₽</span><b>Финансы</b><small>Платежи и прибыль</small></button><button data-page="analytics"><span>⌁</span><b>Аналитика</b><small>Результаты источников и сделок</small></button><button data-page="settings"><span>⚙</span><b>Настройки</b><small>Фильтры и уведомления</small></button></div></div><div class="more-grid"><button data-page="finance"><span>₽</span><b>Финансы</b><small>Платежи и прибыль</small></button><button data-page="analytics"><span>⌁</span><b>Аналитика</b><small>Результаты источников и сделок</small></button><button data-page="settings"><span>⚙</span><b>Настройки</b><small>Фильтры и уведомления</small></button></div></div>
 </div></div></section><div id="toast" class="toast hidden"></div>
 <script>
 let tg=null,data=null,page="home",filter="all",selected=null,search="",refreshTimer=null,orderSort="new";

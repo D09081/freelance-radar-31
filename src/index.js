@@ -527,7 +527,7 @@ async function runScheduledTasks(env,event){
 function buildLeadDraft(lead,audit){
   const company=String(lead.company||lead.name||"ваша компания").trim().slice(0,120);
   const need=String(lead.need||"").trim().slice(0,240);
-  const opportunities=Array.isArray(audit?.opportunities)?audit.opportunities.slice(0,2).map(x=>typeof x==="string"?x:String(x.label||x.title||"")).filter(Boolean):[];
+  const opportunities=Array.isArray(audit?.opportunities)?audit.opportunities.slice(0,2).map(x=>typeof x==="string"?x:String([x.service,x.reason||x.title||x.label].filter(Boolean).join(": "))).filter(Boolean):[];
   const observations=opportunities.length?opportunities.join("; "):"есть несколько моментов на сайте, которые стоит проверить с точки зрения удобства клиентов";
   const service=lead.category==="bots"?"Telegram-бота":lead.category==="auto"?"автоматизации процессов":"сайта";
   return "Здравствуйте! Посмотрел(а) сайт компании «"+company+"» и заметил(а): "+observations+".\n\nМогу помочь с улучшением "+service+" и предложить конкретные варианты без лишней переделки. "+(need?"Также учёл(а) вашу задачу: "+need+". ":"")+"Если актуально, могу коротко описать, что именно стоит улучшить и сколько это может занять.";

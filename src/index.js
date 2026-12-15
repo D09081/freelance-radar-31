@@ -400,10 +400,22 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("settings:alert_threshold",String(value));
       return json({ok:true,value});
     }
-    if(["source_add","source_toggle","source_pause","source_resume","source_delete","source_clear_custom"].includes(action)){
+    if(["source_add","source_edit","source_toggle","source_pause","source_resume","source_delete","source_clear_custom"].includes(action)){
       const cfg=await getSources(env);
       if(action==="source_clear_custom"){cfg.rss=[];cfg.channels=[];cfg.paused=[];}
-      else if(action==="source_add"){
+      else if(action==="source_edit"){
+        if(body.type!=="channel")return json({ok:false,error:"Редактирование доступно для Telegram-каналов."},400);
+        const oldValue=String(body.oldValue||"").trim().replace(/^@/,"");
+        const entry=String(body.value||"").trim().replace(/^@/,"");
+        if(!/^[a-zA-Z0-9_]{5,32}$/.test(entry))return json({ok:false,error:"Некорректный username Telegram-канала."},400);
+        const index=cfg.channels.indexOf(oldValue);
+        if(index<0)return json({ok:false,error:"Канал не найден."},404);
+        if(cfg.channels.includes(entry)&&entry!==oldValue)return json({ok:false,error:"Такой канал уже добавлен."},409);
+        const wasPaused=(cfg.paused||[]).includes("channel:"+oldValue);
+        cfg.channels[index]=entry;
+        cfg.paused=(cfg.paused||[]).filter(x=>x!=="channel:"+oldValue);
+        if(wasPaused)cfg.paused.push("channel:"+entry);
+      }else if(action==="source_add"){
         const type=body.type==="rss"?"rss":"channel",value=String(body.value||"").trim();
         if(type==="rss"&&!isHttpUrl(value))return json({ok:false,error:"Нужна корректная ссылка http(s)."},400);
         const entry=type==="channel"?value.replace(/^@/,""):value;

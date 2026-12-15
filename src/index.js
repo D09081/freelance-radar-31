@@ -817,6 +817,10 @@ async function handleUpdate(update, env) {
       (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра."),reply_markup:mainKeyboard()});
     return;
   }
+  if (command === "/app" || command === "/companies") {
+    await tg(env,"sendMessage",{chat_id:chatId,text:"Открой Freelance Radar и продолжи основной сценарий: поиск компании → аудит → персональное предложение → CRM и сделка.",reply_markup:{inline_keyboard:[[{text:"🚀 Открыть Mini App",web_app:{url:"https://freelance-radar-31.taxiradar31.workers.dev/app"}}]]}});
+    return;
+  }
   if (command === "/sources" && isAdmin) { await sendSources(env,chatId); return; }
   if (command === "/stats" && isAdmin) { await sendStats(env,chatId); return; }
   if ((command === "/daily" || command === "/report") && isAdmin) { await sendDailyReport(env,null,false,chatId); return; }

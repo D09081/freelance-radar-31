@@ -369,7 +369,7 @@ function makeLeadProposal(id){
  if(x.need)lines.push("\\nВозможная задача: "+x.need);
  if(x.audit?.ok){lines.push("\\nПо результатам базовой проверки сайта:");if(findings.length)lines.push(...findings.map(v=>"— "+v));else lines.push("— в выполненных базовых проверках явных замечаний не обнаружено.");lines.push("Проверка поверхностная и не заменяет полноценный аудит.");}
  lines.push("\\nМогу сначала уточнить ваши задачи, затем предложить конкретный объём работ, сроки и стоимость.","\\nБудет удобно коротко обсудить?");
- const box=document.getElementById("leadProposal-"+id),field=document.getElementById("leadProposalText-"+id);if(!box||!field)return;field.value=lines.join("\\n");box.classList.remove("hidden");field.focus();
+ const box=document.getElementById("leadProposal-"+id),field=document.getElementById("leadProposalText-"+id);if(!box||!field)return;field.value=x.draftPitch||lines.join("\\n");box.classList.remove("hidden");field.focus();
 }
 async function copyLeadProposal(id){
  const field=document.getElementById("leadProposalText-"+id);if(!field?.value.trim())return toast("Сначала сформируй предложение");

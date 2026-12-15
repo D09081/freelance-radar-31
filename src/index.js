@@ -1148,7 +1148,7 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
 }
 
 // Curated sources for web development, Telegram bots and direct business requests.
-const DEFAULT_TELEGRAM_CHANNELS=["freelancetg_dev","freelancetg_web","frilans","freelancce","ad_unions"];
+const DEFAULT_TELEGRAM_CHANNELS=["freelancetg_dev","freelancetg_web","ad_unions"];
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
   if(raw){

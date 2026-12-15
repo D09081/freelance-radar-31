@@ -808,12 +808,12 @@ async function handleUpdate(update, env) {
     await tg(env,"sendMessage",{chat_id:chatId,text:"✅ Напоминание установлено на "+new Date(parsed.dueAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" (МСК)."});
     await sendPipeline(env,chatId);return;
   }
-  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","📌 Мои заявки":"/pipeline","❓ Помощь":"/help"};
+  const buttonCommands = {"🌐 Сайты":"/sites","🤖 Боты":"/bots","⚙️ Автоматизация":"/auto","📋 Все заказы":"/feed","⭐ Избранное":"/favorites","🔥 Топ-заказы":"/top","🧩 Источники":"/sources","📊 Статистика":"/stats","⚙️ Настройки":"/settings","📌 Мои заявки":"/pipeline","◎ Компании":"/companies","↘ Заказы":"/feed","▦ CRM и сделки":"/pipeline","📊 Сводка":"/stats","🚀 Открыть Freelance Radar":"/app","❓ Помощь":"/help"};
   const command = buttonCommands[text] || (commandRaw || "").split("@")[0].toLowerCase();
 
   if (command === "/start") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "Привет! Я Freelance Radar 31.\n\nСобираю проекты на сайты, Telegram-ботов и автоматизацию.\n\n/feed — все заказы\n/sites — сайты\n/bots — боты\n/auto — автоматизация\n/help — помощь" +
+      "Привет! Я Freelance Radar 31 — помощник по поиску клиентов и ведению сделок.\n\nОсновной путь: найди компанию или заказ → проверь потребность → сохрани в CRM → подготовь персональное предложение → веди контакт до оплаты.\n\n🚀 Кабинет — полноценная работа в Mini App\n/companies — разведка бизнеса\n/feed — свежие проекты\n/pipeline — CRM и сделки\n/favorites — отобранные возможности\n/help — краткая справка" +
       (isAdmin ? "\n\nДоступ администратора активен." : "\n\nРежим просмотра."),reply_markup:mainKeyboard()});
     return;
   }
@@ -827,7 +827,7 @@ async function handleUpdate(update, env) {
 
   if (command === "/help") {
     await tg(env,"sendMessage",{chat_id:chatId,text:
-      "КОМАНДЫ\n\n/feed [страница] — все заказы\n/sites [страница] — сайты\n/bots [страница] — Telegram-боты\n/auto [страница] — автоматизация и скрипты\n/add Название | URL | описание — добавить заказ (админ)\n/daily — отчёт за сегодня\n\nВ каждой карточке есть заголовок, описание, источник, ID и кликабельная ссылка.",reply_markup:mainKeyboard()});
+      "КАК РАБОТАТЬ С RADAR\n\n🚀 Кабинет — поиск компаний, аудит сайтов, CRM и подготовка предложения.\n/companies — открыть раздел разведки компаний\n/feed [страница] — входящие проекты\n/sites /bots /auto — фильтр по услуге\n/pipeline — клиенты и этапы сделки\n/favorites — сохранённые лиды\n/top — самые перспективные проекты\n/stats — сводка (администратор)\n/settings — управление источниками (администратор)\n/add Название | URL | описание — добавить заказ (администратор)\n/daily — ежедневный отчёт (администратор)\n\nНе трать время на массовые одинаковые отклики: выбирай конкретную задачу и персонализируй предложение.",reply_markup:mainKeyboard()});
     return;
   }
 
@@ -1525,7 +1525,13 @@ function generatePitch(order={}) {
 }
 
 function mainKeyboard() {
-  return {keyboard:[[{text:"🌐 Сайты"},{text:"🤖 Боты"}],[{text:"⚙️ Автоматизация"},{text:"📋 Все заказы"}],[{text:"⭐ Избранное"},{text:"🔥 Топ-заказы"}],[{text:"🧩 Источники"},{text:"📊 Статистика"}],[{text:"⚙️ Настройки"},{text:"📌 Мои заявки"}],[{text:"❓ Помощь"}]],resize_keyboard:true,is_persistent:true};
+  return {keyboard:[
+    [{text:"🚀 Открыть Freelance Radar",web_app:{url:"https://freelance-radar-31.taxiradar31.workers.dev/app"}}],
+    [{text:"◎ Компании"},{text:"↘ Заказы"}],
+    [{text:"▦ CRM и сделки"},{text:"⭐ Избранное"}],
+    [{text:"📊 Сводка"},{text:"⚙️ Настройки"}],
+    [{text:"❓ Помощь"}]
+  ],resize_keyboard:true,is_persistent:true};
 }
 
 async function incrementStat(env,key,amount=1){const storageKey="stats:"+key;const current=Number(await env.RADAR_KV.get(storageKey)||0);await env.RADAR_KV.put(storageKey,String(current+amount));}

@@ -473,9 +473,9 @@ async function handleDashboardApi(request,env){
   }
   if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
   const clientKeys=await env.RADAR_KV.list({prefix:"contactbook:"+chatId+":",limit:1000});
-  const clients=[];
-  for(const item of clientKeys.keys){try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");if(client&&client.id)clients.push(client);}catch{}}
-  clients.sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0));
+  const clientReads=await Promise.all(clientKeys.keys.map(async item=>{try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");return client&&client.id?client:null;}catch{return null;}}));
+  const clients=clientReads.filter(Boolean);
+  clients.sort((a,b)=>(Number(b.updatedAt)||Number(b.createdAt)||0)-(Number(a.updatedAt)||Number(a.createdAt)||0));
   const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
@@ -514,8 +514,8 @@ async function handleDashboardApi(request,env){
     return {row,status,finance};
   };
   const orderRows=[];
-  for(let i=0;i<listed.keys.length;i+=35){
-    const batch=listed.keys.slice(i,i+35);
+  for(let i=0;i<listed.keys.length;i+=100){
+    const batch=listed.keys.slice(i,i+100);
     const rows=await Promise.all(batch.map(readOrder));
     for(const result of rows){
       if(!result)continue;
@@ -563,7 +563,8 @@ async function handleDashboardApi(request,env){
     duplicates={strong:[],weak:[],totals:{clients:activeClients.length,strongGroups:0,weakGroups:0,ambiguousLinks:ambiguousLinks.length}};
   }
   let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch(error){console.error("dashboard_merge_log_failed",error?.message||error);}
-  const sourceStatuses=[];for(const source of [...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}]){let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch{}sourceStatuses.push({key:source.type+":"+source.value,type:source.type,value:source.value,health});}
+  const statusSources=[...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}];
+  const sourceStatuses=await Promise.all(statusSources.map(async source=>{let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch(error){health={ok:false,error:String(error?.message||error).slice(0,120)};}return {key:source.type+":"+source.value,type:source.type,value:source.value,health};}));
   return json({ok:true,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders

@@ -1164,6 +1164,16 @@ async function getSources(env){
         await env.RADAR_KV.put("sources:seed:manager-v6","1");
         return clean;
       }
+      if(await env.RADAR_KV.get("sources:seed:telegram-visible-v7")!=="1"){
+        let archived={};try{archived=JSON.parse(await env.RADAR_KV.get("sources:config:archive:manager-v6")||"{}");}catch{}
+        const oldChannels=Array.isArray(archived.channels)?archived.channels.filter(x=>/^[a-zA-Z0-9_]{5,32}$/.test(String(x))):[];
+        if(!normalized.channels.length&&oldChannels.length){
+          normalized.channels=[...new Set(oldChannels)];
+          normalized.paused=[...new Set([...(normalized.paused||[]),...normalized.channels.map(x=>"channel:"+x)])];
+          await putSources(env,normalized);
+        }
+        await env.RADAR_KV.put("sources:seed:telegram-visible-v7","1");
+      }
       return normalized;
     }catch{}
   }

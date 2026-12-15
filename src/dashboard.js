@@ -652,6 +652,58 @@ body{background:radial-gradient(750px 430px at 88% -12%,rgba(130,105,235,.17),tr
 input,textarea,select{transition:border-color .2s,box-shadow .2s,background .2s}input:focus,textarea:focus,select:focus{background:rgba(15,20,30,.96)!important}
 @keyframes radarMainIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}@keyframes radarMarkFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(2deg)}}@keyframes radarLogoPulse{0%,100%{box-shadow:0 0 0 5px rgba(155,140,255,.055),0 12px 30px rgba(130,110,255,.22)}50%{box-shadow:0 0 0 7px rgba(155,140,255,.075),0 12px 35px rgba(130,110,255,.32)}}@keyframes radarDot{0%,100%{opacity:1}50%{opacity:.45;box-shadow:0 0 3px rgba(98,214,165,.3)}}@keyframes radarMetricGlow{from{opacity:.7;transform:scale(.92)}to{opacity:1;transform:scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.main,.welcome-mark,.logo,.metric:after,.connection:before{animation:none!important}.quick-action:before,.today-item:before{display:none}.metric,.panel,.card,.order,.pipeline-card,.quick-action,.source-manager-card,.today-item,.btn{transition:none!important}}
+
+/* RADAR UI 5.0 — stronger hierarchy, unmistakable violet identity, tactile controls */
+:root{--accent:#a18fff;--accentSoft:rgba(161,143,255,.16);--line:#30374a;--radius:19px}
+body{background:radial-gradient(720px 440px at 92% -8%,rgba(126,99,255,.19),transparent 64%),radial-gradient(520px 360px at -12% 35%,rgba(82,119,210,.075),transparent 68%),#090c13}
+.app-shell{background:radial-gradient(ellipse at 68% 0%,rgba(122,98,255,.08),transparent 48%)}
+.sidebar{background:linear-gradient(180deg,rgba(13,17,28,.98),rgba(8,12,19,.98));border-right:1px solid rgba(161,143,255,.13)}
+.brand{position:relative}.brand:after{content:"";position:absolute;left:8px;right:8px;bottom:12px;height:1px;background:linear-gradient(90deg,rgba(161,143,255,.35),transparent)}
+.logo{background:linear-gradient(145deg,#c0b3ff 0%,#8b75f5 45%,#5547bc 100%);box-shadow:0 0 0 5px rgba(161,143,255,.06),0 12px 30px rgba(112,86,255,.28);border:1px solid rgba(255,255,255,.2)}
+.nav button{position:relative;min-height:45px;padding:11px 13px;border-radius:13px;transition:background .18s,border-color .18s,color .18s,transform .18s}
+.nav button:hover{transform:translateX(2px);background:rgba(161,143,255,.08);border-color:rgba(161,143,255,.1)}
+.nav button.active{background:linear-gradient(100deg,rgba(161,143,255,.19),rgba(161,143,255,.055));border-color:rgba(161,143,255,.24);box-shadow:inset 3px 0 #a18fff,0 5px 18px rgba(0,0,0,.12)}
+.nav button.active .nav-ico{color:#c2b5ff}
+.topbar{padding-bottom:17px;border-bottom:1px solid rgba(161,143,255,.1)}
+.topbar h2{font-size:clamp(23px,2.4vw,30px);letter-spacing:-1px}
+.sub{font-size:12px;color:#99a5ba}
+.connection{box-shadow:inset 0 0 12px rgba(98,214,165,.035)}
+.welcome,.home-hero,.deal-summary,.client-hero{position:relative;overflow:hidden;border-color:rgba(161,143,255,.23);background:linear-gradient(115deg,rgba(116,91,224,.18),rgba(19,24,36,.94) 56%,rgba(98,214,165,.045));box-shadow:0 12px 35px rgba(0,0,0,.16)}
+.welcome:after,.deal-summary:after{content:"";position:absolute;right:-60px;top:-95px;width:210px;height:210px;border-radius:50%;border:1px solid rgba(161,143,255,.12);box-shadow:0 0 0 24px rgba(161,143,255,.025),0 0 0 48px rgba(161,143,255,.018);pointer-events:none}
+.metric,.panel,.card,.order{background:linear-gradient(145deg,rgba(20,25,37,.98),rgba(13,17,25,.98));border-color:rgba(153,168,196,.14);box-shadow:0 10px 28px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.018);transition:border-color .2s,box-shadow .2s,transform .2s}
+.metric:hover,.panel:hover,.card:hover{border-color:rgba(161,143,255,.25);box-shadow:0 14px 34px rgba(0,0,0,.24),0 0 22px rgba(126,99,255,.045)}
+.metric:after{background:radial-gradient(circle,rgba(161,143,255,.16),transparent 72%)}
+.metric .value{color:#f3f0ff}
+.section{display:flex;align-items:center;gap:12px}
+.section h3{display:flex;align-items:center;gap:9px}
+.section h3:before{content:"";width:3px;height:15px;border-radius:5px;background:linear-gradient(#b8aaff,#7564e6);box-shadow:0 0 12px rgba(161,143,255,.3)}
+.btn{border-color:rgba(153,168,196,.19);background:linear-gradient(180deg,#1b2230,#151b26);min-height:36px;transition:transform .15s,border-color .15s,box-shadow .15s,background .15s}
+.btn:hover{border-color:rgba(161,143,255,.48);background:#242b3c;box-shadow:0 5px 18px rgba(0,0,0,.2)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(135deg,#b2a4ff,#8975f3);border-color:#a18fff;color:#11101b;box-shadow:0 6px 20px rgba(125,103,238,.18)}
+.btn.primary:hover{box-shadow:0 8px 26px rgba(125,103,238,.32);filter:brightness(1.06)}
+.quick-action{background:linear-gradient(145deg,rgba(33,28,55,.98),rgba(15,19,29,.98));border-color:rgba(161,143,255,.2);position:relative;overflow:hidden}
+.quick-action>span{background:linear-gradient(145deg,rgba(161,143,255,.24),rgba(110,94,211,.13));color:#c5baff;box-shadow:inset 0 1px rgba(255,255,255,.08)}
+.quick-action b{font-size:13px}
+.quick-action:hover{transform:translateY(-3px);border-color:rgba(161,143,255,.42);box-shadow:0 12px 28px rgba(0,0,0,.22),0 0 20px rgba(126,99,255,.08)}
+.radar-order{background:linear-gradient(145deg,rgba(22,27,41,.99),rgba(12,16,24,.99));border-color:rgba(153,168,196,.17);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.radar-order:hover{transform:translateY(-2px);border-color:rgba(161,143,255,.42);box-shadow:0 14px 32px rgba(0,0,0,.25),0 0 22px rgba(126,99,255,.07)}
+.radar-order-score{background:linear-gradient(145deg,rgba(161,143,255,.24),rgba(105,88,209,.12));border:1px solid rgba(161,143,255,.18);box-shadow:inset 0 1px rgba(255,255,255,.08)}
+.pipeline-card{transition:transform .16s,border-color .16s,box-shadow .16s}
+.pipeline-card:hover{transform:translateY(-2px);border-color:rgba(161,143,255,.32);box-shadow:0 10px 22px rgba(0,0,0,.18)}
+.workspace-tab.active{background:linear-gradient(135deg,rgba(161,143,255,.22),rgba(115,99,222,.11));border-color:rgba(161,143,255,.3);color:#e0d9ff}
+.tag{border:1px solid rgba(153,168,196,.1)}
+.tag.good,.btn.good{background:rgba(98,214,165,.11);border-color:rgba(98,214,165,.22)}
+input,textarea,select{background:linear-gradient(180deg,rgba(8,12,19,.9),rgba(13,17,26,.95))!important}
+.mobilebar{background:rgba(9,13,21,.94);border-color:rgba(161,143,255,.2);box-shadow:0 -8px 28px rgba(0,0,0,.25)}
+.mobilebar button{border-radius:11px;transition:color .16s,background .16s,transform .16s}
+.mobilebar button.active{background:rgba(161,143,255,.12);color:#c2b5ff}
+.mobilebar button:active{transform:scale(.94)}
+.more-sheet{background:linear-gradient(180deg,#171b2a,#0d121c);border-color:rgba(161,143,255,.23)}
+.more-grid button{background:linear-gradient(145deg,#202039,#141a27);border-color:rgba(161,143,255,.14)}
+.more-grid button:hover{border-color:rgba(161,143,255,.38)}
+@media(max-width:760px){.topbar{padding-bottom:13px}.welcome{padding:16px}.metric,.panel,.card{box-shadow:0 7px 22px rgba(0,0,0,.18)}.quick-action{min-height:104px}.mobilebar{min-height:68px}}
+@media(prefers-reduced-motion:reduce){.nav button,.btn,.quick-action,.radar-order,.pipeline-card,.mobilebar button{transition:none!important}}
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>

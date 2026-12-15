@@ -536,6 +536,7 @@ async function checkReminders(env,now=Date.now()){
   }
 }
 async function runScheduledTasks(env,event){
+  await scanOpenRadar(env);
   await scanFeeds(env);
   await runLeadAutomation(env);
   await checkReminders(env,event?.scheduledTime||Date.now());
@@ -1155,11 +1156,11 @@ async function getSources(env){
     try{
       const cfg=JSON.parse(raw);
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
-      if(await env.RADAR_KV.get("sources:seed:web-hunter-v4")!=="1"){
-        await env.RADAR_KV.put("sources:config:archive:web-hunter-v4",JSON.stringify(normalized));
-        const clean={rss:[],channels:[],paused:[]};
+      if(await env.RADAR_KV.get("sources:seed:autopilot-v5")!=="1"){
+        await env.RADAR_KV.put("sources:config:archive:autopilot-v5",JSON.stringify(normalized));
+        const clean={rss:normalized.rss.filter(url=>!/talkwalker/i.test(String(url))),channels:[],paused:[]};
         await putSources(env,clean);
-        await env.RADAR_KV.put("sources:seed:web-hunter-v4","1");
+        await env.RADAR_KV.put("sources:seed:autopilot-v5","1");
         return clean;
       }
       return normalized;
@@ -1240,6 +1241,32 @@ async function maybePauseSource(env,kind,value,displayName){
     await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"⏸ Источник автоматически приостановлен из-за низкого качества.\n\n"+displayName+"\nЗаказов: "+count+"\nПерспективных: "+promising+" ("+Math.round(promising/count*100)+"%)\n\nМожно включить обратно в меню «🧩 Источники»."});
   }
   return true;
+}
+async function scanOpenRadar(env){
+  if(!env.RADAR_KV)return;
+  const endpoint="https://openradar.fun/api/leads?type=gig&it=1&language=ru&limit=100&sort=new";
+  try{
+    const response=await fetch(endpoint,{headers:{"accept":"application/json","user-agent":"FreelanceRadar31/2.0"},signal:AbortSignal.timeout(12000)});
+    if(!response.ok){await sourceHealthMark(env,"api","openradar","OpenRadar · бесплатная база заказов",false,"HTTP "+response.status);return;}
+    const payload=await response.json();
+    const leads=Array.isArray(payload)?payload:(payload.leads||payload.items||payload.results||payload.data?.leads||payload.data||[]);
+    if(!Array.isArray(leads))throw new Error("Неизвестный формат ответа API");
+    await sourceHealthMark(env,"api","openradar","OpenRadar · бесплатная база заказов",true);
+    for(const lead of leads.slice(0,100)){
+      if(!lead||lead.type&&lead.type!=="gig")continue;
+      const title=strip(lead.title||"").slice(0,220),description=strip(lead.text||lead.description||"").slice(0,1800),url=String(lead.canonicalUrl||lead.url||"");
+      if(!title||!isRelevantOrder(title,description,url)||isLowQualityOrder(title,description))continue;
+      const id=await hash("openradar:"+String(lead.id||url));
+      if(await isDuplicateOrder(env,title,description,id))continue;
+      const sourcePlatform=String(lead.sourceRef?.platform||lead.sourceRef?.channel||"OpenRadar");
+      const order={id,title,url,description,source:"OpenRadar · "+sourcePlatform,category:classify(title,description),createdAt:Date.now(),publishedAt:lead.publishedAt||lead.createdAt||"",externalScore:Number(lead.score)||0,budget:Number(lead.budget)||0,currency:String(lead.currency||""),city:String(lead.city||""),author:String(lead.author||""),skills:Array.isArray(lead.skills)?lead.skills.slice(0,12):[],sourceAttribution:"OpenRadar (CC BY 4.0)",sourceDelayNote:"Гостевая лента может иметь задержку до 12 часов; контакты гостевого доступа скрыты."};
+      await saveOrder(env,order);await markOrderSeen(env,title,description,id);await recordOrderStats(env,order);
+      const score=scoreOrder(order),settings=await getRadarSettings(env);
+      if(env.ADMIN_CHAT_ID&&env.BOT_TOKEN&&settings.notifyEnabled&&radarOrderAllowed(settings,order)&&score>=settings.threshold){
+        await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"🔥 НОВЫЙ ЗАКАЗ ИЗ OPENRADAR\nОценка Freelance Radar: "+score+"/100\nОценка источника: "+(order.externalScore||"нет")+"/100\n\n"+formatOrder(order),disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}});
+      }
+    }
+  }catch(error){await sourceHealthMark(env,"api","openradar","OpenRadar · бесплатная база заказов",false,String(error));console.log("OpenRadar scan error",String(error));}
 }
 async function scanFeeds(env){
   if (!env.RADAR_KV) return;

@@ -66,7 +66,31 @@ export default {
       }
     }
     if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running", dashboard:"/app"});
-    if (url.pathname === "/health") return json({ok:true, kv:!!env.RADAR_KV, bot:!!env.BOT_TOKEN});
+    if (url.pathname === "/health") {
+      if (url.searchParams.get("deep") === "1") {
+        const started=Date.now(),checks={binding:!!env.RADAR_KV,bot:!!env.BOT_TOKEN};
+        if(env.RADAR_KV){
+          try {
+            await env.RADAR_KV.get("sources:config");
+            checks.kvRead="ok";
+          } catch(error) {
+            checks.kvRead="failed";
+            checks.kvReadError=String(error?.message||error).slice(0,180);
+          }
+          try {
+            const page=await env.RADAR_KV.list({prefix:"order:",limit:1});
+            checks.kvList="ok";
+            checks.orderKeysSample=page.keys.length;
+          } catch(error) {
+            checks.kvList="failed";
+            checks.kvListError=String(error?.message||error).slice(0,180);
+          }
+        }
+        checks.elapsedMs=Date.now()-started;
+        return json({ok:checks.binding&&checks.kvRead==="ok"&&checks.kvList==="ok",checks});
+      }
+      return json({ok:true,kv:!!env.RADAR_KV,bot:!!env.BOT_TOKEN});
+    }
     if (url.pathname === "/webhook" && request.method === "POST") {
       const update = await request.json().catch(() => null);
       if (update) ctx.waitUntil(handleUpdate(update, env));

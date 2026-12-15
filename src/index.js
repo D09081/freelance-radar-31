@@ -546,11 +546,23 @@ async function handleDashboardApi(request,env){
   let products=[];try{const rawProducts=await env.RADAR_KV.get("productideas:"+chatId);products=rawProducts?JSON.parse(rawProducts):[];if(!Array.isArray(products))products=[];}catch{products=[];}
   let marketAssets=[];try{const rawAssets=await env.RADAR_KV.get("marketassets:"+chatId);marketAssets=rawAssets?JSON.parse(rawAssets):[];if(!Array.isArray(marketAssets))marketAssets=[];}catch{marketAssets=[];}
   // Unified sales read model (src/crm.js): legacy records stay untouched in KV; merged cards are archived and hidden here.
-  const {salesClients,ambiguous:ambiguousLinks}=buildSalesModel({clients,orders,leads});
-  const activeClients=clients.filter(c=>!c.mergedInto);
-  const duplicates=findDuplicates(clients,orders);
-  duplicates.totals.ambiguousLinks=ambiguousLinks.length;
-  let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch{mergeLog=[];}
+  // CRM enrichment is optional: never let a malformed legacy contact break the whole dashboard.
+  let salesClients=[],ambiguousLinks=[],duplicates={strong:[],weak:[],totals:{clients:0,strongGroups:0,weakGroups:0,ambiguousLinks:0}};
+  const activeClients=clients.filter(c=>c&&typeof c==="object"&&!c.mergedInto);
+  try{
+    const salesModel=buildSalesModel({clients:activeClients,orders,leads});
+    salesClients=Array.isArray(salesModel?.salesClients)?salesModel.salesClients:[];
+    ambiguousLinks=Array.isArray(salesModel?.ambiguous)?salesModel.ambiguous:[];
+  }catch(error){console.error("dashboard_crm_model_failed",error?.stack||error?.message||error);}
+  try{
+    duplicates=findDuplicates(activeClients,orders);
+    if(!duplicates||typeof duplicates!=="object")throw new Error("Invalid duplicate model");
+    duplicates.totals={clients:activeClients.length,strongGroups:Array.isArray(duplicates.strong)?duplicates.strong.length:0,weakGroups:Array.isArray(duplicates.weak)?duplicates.weak.length:0,...(duplicates.totals||{}),ambiguousLinks:ambiguousLinks.length};
+  }catch(error){
+    console.error("dashboard_duplicate_scan_failed",error?.stack||error?.message||error);
+    duplicates={strong:[],weak:[],totals:{clients:activeClients.length,strongGroups:0,weakGroups:0,ambiguousLinks:ambiguousLinks.length}};
+  }
+  let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch(error){console.error("dashboard_merge_log_failed",error?.message||error);}
   const sourceStatuses=[];for(const source of [...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}]){let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch{}sourceStatuses.push({key:source.type+":"+source.value,type:source.type,value:source.value,health});}
   return json({ok:true,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,

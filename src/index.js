@@ -1186,6 +1186,15 @@ async function getSources(env){
         }
         await env.RADAR_KV.put("sources:seed:telegram-visible-v7","1");
       }
+      // v8: remove legacy custom Telegram/RSS sources from the live configuration.
+      // Keep a snapshot for recovery; the built-in OpenRadar source remains untouched.
+      if(await env.RADAR_KV.get("sources:seed:clean-v8")!=="1"){
+        await env.RADAR_KV.put("sources:config:archive:clean-v8",JSON.stringify(normalized));
+        const clean={rss:[],channels:[],paused:[]};
+        await putSources(env,clean);
+        await env.RADAR_KV.put("sources:seed:clean-v8","1");
+        return clean;
+      }
       return normalized;
     }catch{}
   }

@@ -625,7 +625,8 @@ async function api(action,payload={}){
    try{result=await response.json()}
    catch{throw new Error("Сервер вернул некорректный ответ (HTTP "+response.status+").")}
    if(!response.ok||!result.ok){
-    const error=new Error(result.error||("Ошибка сервера HTTP "+response.status)+(result.detail?" · "+result.detail:""));
+    const diagnostic=[result.detail,result.code?"Код: "+result.code:""].filter(Boolean).join(" · ");
+    const error=new Error([result.error||("Ошибка сервера HTTP "+response.status),diagnostic].filter(Boolean).join(" — "));
     error.status=response.status;error.code=result.code;error.canForce=!!result.canForce;
     if(response.status===400||response.status===401||response.status===403)throw error;
     lastError=error;

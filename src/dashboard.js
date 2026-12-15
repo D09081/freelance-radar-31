@@ -567,6 +567,12 @@ img,svg,video,canvas{max-width:100%;height:auto}
 }
 @keyframes sheetIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:380px){.mobilebar{left:8px;right:8px;min-height:63px;padding:6px}.mobilebar button{min-height:49px}.mobilebar button span{font-size:16px}.mobilebar button b{font-size:8px}.more-sheet{left:7px;right:7px}}
+/* Small interaction polish */
+.mobilebar button:focus-visible,.more-grid button:focus-visible{outline:2px solid rgba(174,160,255,.85);outline-offset:2px}
+.mobilebar button.active:after{content:"";position:absolute;top:3px;left:50%;width:13px;height:2px;border-radius:4px;background:#b9adff;transform:translateX(-50%);box-shadow:0 0 10px rgba(185,173,255,.6)}
+.more-handle{width:34px;height:4px;border-radius:8px;background:rgba(193,202,220,.28);margin:0 auto 13px}
+.more-group-title{color:#8f9db3;font-size:10px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;margin:12px 2px 8px}
+@media(prefers-reduced-motion:reduce){.first-load-orb,.first-load-track i,.more-sheet{animation:none!important;transition:none!important}.mobilebar button{transition:none!important}}
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>
@@ -602,7 +608,37 @@ const money=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(N
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(s){const el=document.getElementById("toast");el.textContent=s;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),2600)}
 async function waitTelegram(){for(let i=0;i<100;i++){tg=window.Telegram?.WebApp||null;if(tg){try{tg.ready();tg.expand()}catch{}if(tg.initData&&tg.initDataUnsafe?.user?.id)return tg}await new Promise(r=>setTimeout(r,150))}return tg}
-async function api(action,payload={}){const url=action?"/api/dashboard":"/api/dashboard?fresh="+Date.now();let lastError;for(let attempt=0;attempt<3;attempt++){try{const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);let r;try{r=await fetch(url,{method:action?"POST":"GET",headers:{"content-type":"application/json","X-Telegram-Init-Data":tg?.initData||"","Cache-Control":"no-cache","Pragma":"no-cache"},body:action?JSON.stringify({action,...payload}):undefined,cache:"no-store",credentials:"same-origin",signal:controller.signal})}finally{clearTimeout(timeout)}let j;try{j=await r.json()}catch{throw new Error("Сервер вернул некорректный ответ (HTTP "+r.status+"). Проверь доступность Worker.")}if(!r.ok||!j.ok){const err=new Error(j.error||("Ошибка сервера HTTP "+r.status));err.status=r.status;err.code=j.code;err.canForce=!!j.canForce;if(r.status===401||r.status===403||r.status===400)throw err;lastError=err}else return j}catch(e){lastError=e;if(e.status===401||e.status===403||e.status===400)throw e}if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)))}throw lastError||new Error("Не удалось связаться с сервером.")}
+async function api(action,payload={}){
+ const url=action?"/api/dashboard":"/api/dashboard?fresh="+Date.now();
+ let lastError;
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+   const response=await fetch(url,{
+    method:action?"POST":"GET",
+    headers:{"content-type":"application/json","X-Telegram-Init-Data":tg?.initData||"","Cache-Control":"no-cache","Pragma":"no-cache"},
+    body:action?JSON.stringify({action,...payload}):undefined,
+    cache:"no-store",credentials:"same-origin",signal:controller.signal
+   });
+   let result;
+   try{result=await response.json()}
+   catch{throw new Error("Сервер вернул некорректный ответ (HTTP "+response.status+").")}
+   if(!response.ok||!result.ok){
+    const error=new Error(result.error||("Ошибка сервера HTTP "+response.status)+(result.detail?" · "+result.detail:""));
+    error.status=response.status;error.code=result.code;error.canForce=!!result.canForce;
+    if(response.status===400||response.status===401||response.status===403)throw error;
+    lastError=error;
+   }else return result;
+  }catch(error){
+   lastError=error;
+   if(error.status===400||error.status===401||error.status===403)throw error;
+  }finally{clearTimeout(timeout)}
+  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,900));
+ }
+ if(lastError?.name==="AbortError")throw new Error("Сервер не ответил за 15 секунд. Попробуй ещё раз.");
+ throw lastError||new Error("Не удалось связаться с сервером.");
+}
 let loadPromise=null;
 function dashboardCacheKey(){const id=String(tg?.initDataUnsafe?.user?.id||"");return id?"fr31-dashboard:v2:"+id:""}
 function readDashboardCache(){try{const key=dashboardCacheKey(),raw=key?localStorage.getItem(key):null;if(!raw)return null;const item=JSON.parse(raw);return item?.data&&item.userId===String(tg?.initDataUnsafe?.user?.id)?item:null}catch{return null}}

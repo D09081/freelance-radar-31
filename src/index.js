@@ -58,7 +58,13 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/app" && request.method === "GET") return new Response(DASHBOARD_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"}});
-    if (url.pathname === "/api/dashboard" && (request.method === "GET" || request.method === "POST")) return handleDashboardApi(request,env);
+    if (url.pathname === "/api/dashboard" && (request.method === "GET" || request.method === "POST")) {
+      try { return await handleDashboardApi(request,env); }
+      catch (error) {
+        console.error("dashboard_api_failed", error?.stack || error?.message || error);
+        return json({ok:false,error:"Сервер не смог собрать данные кабинета.",code:"DASHBOARD_LOAD_FAILED",detail:String(error?.message||"Unknown server error").slice(0,220)},503);
+      }
+    }
     if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running", dashboard:"/app"});
     if (url.pathname === "/health") return json({ok:true, kv:!!env.RADAR_KV, bot:!!env.BOT_TOKEN});
     if (url.pathname === "/webhook" && request.method === "POST") {
@@ -492,7 +498,7 @@ async function handleDashboardApi(request,env){
   const threshold=await getAlertThreshold(env);
   const sourceQualityKeys=await env.RADAR_KV.list({prefix:"stats:source_quality:",limit:100});
   const sourceQuality=[];
-  for(const item of sourceQualityKeys.keys){let data={};try{data=JSON.parse(await env.RADAR_KV.get(item.name)||"{}");}catch{}const count=Number(data.count||0);sourceQuality.push({name:decodeURIComponent(item.name.slice("stats:source_quality:".length)),count,promising:Number(data.promising||0),average:count?Math.round(Number(data.scoreTotal||0)/count):0,rate:count?Math.round(Number(data.promising||0)/count*100):0});}
+  for(const item of sourceQualityKeys.keys){let data={};try{data=JSON.parse(await env.RADAR_KV.get(item.name)||"{}");}catch{}const count=Number(data.count||0);sourceQuality.push({name:(()=>{const raw=item.name.slice("stats:source_quality:".length);try{return decodeURIComponent(raw)}catch{return raw}})(),count,promising:Number(data.promising||0),average:count?Math.round(Number(data.scoreTotal||0)/count):0,rate:count?Math.round(Number(data.promising||0)/count*100):0});}
   sourceQuality.sort((a,b)=>b.rate-a.rate||b.count-a.count);
   const dailyPrefix="stats:daily:"+moscowDateParts().date+":";
   const dailyOrders=Number(await env.RADAR_KV.get(dailyPrefix+"total")||0);

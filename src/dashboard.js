@@ -641,9 +641,25 @@ async function api(action,payload={}){
  throw lastError||new Error("Не удалось связаться с сервером.");
 }
 let loadPromise=null;
-function dashboardCacheKey(){const id=String(tg?.initDataUnsafe?.user?.id||"");return id?"fr31-dashboard:v2:"+id:""}
-function readDashboardCache(){try{const key=dashboardCacheKey(),raw=key?localStorage.getItem(key):null;if(!raw)return null;const item=JSON.parse(raw);return item?.data&&item.userId===String(tg?.initDataUnsafe?.user?.id)?item:null}catch{return null}}
-function writeDashboardCache(value){try{const key=dashboardCacheKey(),id=String(tg?.initDataUnsafe?.user?.id||"");if(key&&value?.ok)localStorage.setItem(key,JSON.stringify({userId:id,savedAt:Date.now(),data:value}))}catch{}}
+function dashboardCacheKey(){const id=String(tg?.initDataUnsafe?.user?.id||"");return id?"fr31-dashboard:v3:"+id:""}
+function readDashboardCache(){
+ try{
+  const key=dashboardCacheKey(),raw=key?localStorage.getItem(key):null;
+  if(!raw||raw.length>1500000)return null;
+  const item=JSON.parse(raw),id=String(tg?.initDataUnsafe?.user?.id||""),age=Date.now()-Number(item?.savedAt||0),value=item?.data;
+  if(item?.userId!==id||!Number.isFinite(age)||age<0||age>7*86400000||!value||value.ok!==true||!Array.isArray(value.orders)||!value.summary||!Number.isFinite(Number(value.generatedAt)))return null;
+  return item;
+ }catch{return null}
+}
+function writeDashboardCache(value){
+ const key=dashboardCacheKey(),id=String(tg?.initDataUnsafe?.user?.id||"");
+ if(!key||value?.ok!==true||!Array.isArray(value.orders))return;
+ try{
+  const raw=JSON.stringify({userId:id,savedAt:Date.now(),data:value});
+  if(raw.length<=1500000)localStorage.setItem(key,raw);
+  else localStorage.removeItem(key);
+ }catch{try{localStorage.removeItem(key)}catch{}}
+}
 async function loadData(){
  if(loadPromise)return loadPromise;
  loadPromise=(async()=>{

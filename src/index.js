@@ -1199,26 +1199,16 @@ function sourceHealthLabel(health){
   return "🟢 работает";
 }
 async function sendSources(env,chatId,editMessageId=null){
-  const cfg=await getSources(env),lines=["🧩 ИСТОЧНИКИ","Контроль качества и доступности. После 3 ошибок подряд источник помечается как недоступный.","","📡 RSS-ленты:"],keyboard=[];
+  const cfg=await getSources(env),health=await sourceHealth(env,"api","openradar");
+  const lines=["🛰️ АВТОПОИСК FREELANCE RADAR","","🌐 Основной источник: OpenRadar","Статус: "+sourceHealthLabel(health),"Проверка автоматически запускается каждые 15 минут.","","Важно: бесплатный гостевой доступ может показывать публикации с задержкой до 12 часов и без контактов.","","📡 Дополнительные RSS-ленты:"],keyboard=[];
   if(cfg.rss.length){
     for(let i=0;i<cfg.rss.length;i++){
-      const url=cfg.rss[i],paused=cfg.paused.includes("rss:"+url),health=await sourceHealth(env,"rss",url);
-      lines.push((i+1)+". "+(paused?"⏸ ":"")+url+"\n   "+(paused?"⏸ на паузе · ":"")+sourceHealthLabel(health));
-      keyboard.push([{text:(paused?"▶️ Включить RSS №":"⏸ Пауза RSS №")+(i+1),callback_data:"source_toggle|rss:"+i}]);
+      const url=cfg.rss[i],paused=cfg.paused.includes("rss:"+url),feedHealth=await sourceHealth(env,"rss",url);
+      lines.push((i+1)+". "+(paused?"⏸ ":"")+url+"\n   "+(paused?"На паузе · ":"")+sourceHealthLabel(feedHealth));
+      keyboard.push([{text:(paused?"▶️ Включить RSS №":"⏸ Пауза RSS №")+(i+1),callback_data:"source_toggle|rss:"+i},{text:"🗑 Удалить",callback_data:"source_del|rss:"+i}]);
     }
-  }else lines.push("Пока нет RSS-источников.");
-  lines.push("","📢 Telegram-каналы:");
-  if(cfg.channels.length){
-    for(let i=0;i<cfg.channels.length;i++){
-      const name=cfg.channels[i],paused=cfg.paused.includes("channel:"+name),health=await sourceHealth(env,"channel",name);
-      lines.push((i+1)+". "+(paused?"⏸ ":"")+"@"+name+"\n   "+(paused?"⏸ на паузе · ":"")+sourceHealthLabel(health));
-      keyboard.push([{text:(paused?"▶️ Включить @":"⏸ Пауза @")+name,callback_data:"source_toggle|channel:"+i}]);
-    }
-  }else lines.push("Пока нет Telegram-каналов.");
-  keyboard.push([{text:"⭐ Добавить проверенную подборку",callback_data:"source_pack|core"}]);
-  keyboard.push([{text:"➕ Добавить Telegram-канал",callback_data:"source_add|channel"}],[{text:"➕ Добавить RSS-ленту",callback_data:"source_add|rss"}]);
-  cfg.channels.forEach((name,i)=>keyboard.push([{text:"🗑 Удалить @"+name,callback_data:"source_del|channel:"+i}]));
-  cfg.rss.forEach((url,i)=>keyboard.push([{text:"🗑 Удалить RSS №"+(i+1),callback_data:"source_del|rss:"+i}]));
+  }else lines.push("Нет дополнительных лент. Основной поиск уже подключён.");
+  keyboard.push([{text:"➕ Добавить RSS-ленту",callback_data:"source_add|rss"}]);
   const payload={chat_id:chatId,text:lines.join("\n"),disable_web_page_preview:true,reply_markup:{inline_keyboard:keyboard}};
   if(editMessageId){payload.message_id=editMessageId;await tg(env,"editMessageText",payload);}else await tg(env,"sendMessage",payload);
 }

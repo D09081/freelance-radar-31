@@ -478,10 +478,11 @@ async function handleDashboardApi(request,env){
   const duplicates=findDuplicates(clients,orders);
   duplicates.totals.ambiguousLinks=ambiguousLinks.length;
   let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch{mergeLog=[];}
+  const sourceStatuses=[];for(const source of [...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value}))]){let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch{}sourceStatuses.push({key:source.type+":"+source.value,type:source.type,value:source.value,health});}
   return json({ok:true,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

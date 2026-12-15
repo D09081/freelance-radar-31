@@ -472,16 +472,13 @@ async function handleDashboardApi(request,env){
     return json({ok:false,error:"Неизвестное действие."},400);
   }
   if(request.method!=="GET")return json({ok:false,error:"Method not allowed"},405);
-  const clientKeys=await env.RADAR_KV.list({prefix:"contactbook:"+chatId+":",limit:1000});
-  const clientReads=[];
-  for(let i=0;i<clientKeys.keys.length;i+=100){
-    const batch=clientKeys.keys.slice(i,i+100);
-    const results=await Promise.all(batch.map(async item=>{try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");return client&&client.id?client:null;}catch{return null;}}));
-    clientReads.push(...results);
-  }
+  // Keep each dashboard request safely below Cloudflare KV's 1,000-operation invocation ceiling.
+  // The full order history remains in KV; this response intentionally loads only the newest 100 cards.
+  const clientKeys=await env.RADAR_KV.list({prefix:"contactbook:"+chatId+":",limit:100});
+  const clientReads=await Promise.all(clientKeys.keys.map(async item=>{try{const client=JSON.parse(await env.RADAR_KV.get(item.name)||"null");return client&&client.id?client:null;}catch{return null;}}));
   const clients=clientReads.filter(Boolean);
   clients.sort((a,b)=>(Number(b.updatedAt)||Number(b.createdAt)||0)-(Number(a.updatedAt)||Number(a.createdAt)||0));
-  const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:1000});
+  const listed=await env.RADAR_KV.list({prefix:KEY_PREFIX,limit:100});
   const orders=[];
   const stages=Object.fromEntries(CRM_STAGES.map(x=>[x,0]));
   let crmCount=0,received=0,expenses=0,dealAmount=0,balance=0,expectedProfit=0;
@@ -519,8 +516,8 @@ async function handleDashboardApi(request,env){
     return {row,status,finance};
   };
   const orderRows=[];
-  for(let i=0;i<listed.keys.length;i+=100){
-    const batch=listed.keys.slice(i,i+100);
+  for(let i=0;i<listed.keys.length;i+=50){
+    const batch=listed.keys.slice(i,i+50);
     const rows=await Promise.all(batch.map(readOrder));
     for(const result of rows){
       if(!result)continue;
@@ -540,7 +537,7 @@ async function handleDashboardApi(request,env){
   const favorites=await env.RADAR_KV.list({prefix:"favorite:"+chatId+":",limit:1000});
   const sources=await getSources(env);
   const threshold=await getAlertThreshold(env);
-  const sourceQualityKeys=await env.RADAR_KV.list({prefix:"stats:source_quality:",limit:100});
+  const sourceQualityKeys=await env.RADAR_KV.list({prefix:"stats:source_quality:",limit:50});
   const sourceQuality=[];
   for(const item of sourceQualityKeys.keys){let data={};try{data=JSON.parse(await env.RADAR_KV.get(item.name)||"{}");}catch{}const count=Number(data.count||0);sourceQuality.push({name:(()=>{const raw=item.name.slice("stats:source_quality:".length);try{return decodeURIComponent(raw)}catch{return raw}})(),count,promising:Number(data.promising||0),average:count?Math.round(Number(data.scoreTotal||0)/count):0,rate:count?Math.round(Number(data.promising||0)/count*100):0});}
   sourceQuality.sort((a,b)=>b.rate-a.rate||b.count-a.count);
@@ -568,9 +565,9 @@ async function handleDashboardApi(request,env){
     duplicates={strong:[],weak:[],totals:{clients:activeClients.length,strongGroups:0,weakGroups:0,ambiguousLinks:ambiguousLinks.length}};
   }
   let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch(error){console.error("dashboard_merge_log_failed",error?.message||error);}
-  const statusSources=[...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}];
+  const statusSources=[...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}].slice(0,20);
   const sourceStatuses=await Promise.all(statusSources.map(async source=>{let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch(error){health={ok:false,error:String(error?.message||error).slice(0,120)};}return {key:source.type+":"+source.value,type:source.type,value:source.value,health};}));
-  return json({ok:true,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
+  return json({ok:true,partial:listed.keys.length>=100,loadedOrderCount:orders.length,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
   },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});

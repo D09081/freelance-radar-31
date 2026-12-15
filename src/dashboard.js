@@ -697,6 +697,7 @@ async function sourceAction(action,type,value){
   const result=await api(action,{type,value});
   if(!result.sources)throw new Error("Сервер не вернул обновлённый список источников.");
   data.sources=result.sources;
+  writeDashboardCache(data);
   render();
   toast(action==="source_delete"?"Источник удалён":result.sources.paused.includes(key)?"Источник приостановлен":"Источник включён");
  }catch(e){toast(e.message)}

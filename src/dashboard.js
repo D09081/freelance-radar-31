@@ -492,6 +492,61 @@ input:focus,textarea:focus,select:focus{border-color:rgba(101,224,202,.55)!impor
  .mobilebar button b{font-size:8px}
 }
 
+
+/* Layout integrity pass: prevent text, controls and cards from escaping their bounds */
+*,*::before,*::after{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:hidden}
+.app-shell,.main,.view,.panel,.card,.metric,.order,.radar-order,.source-manager-section,
+.source-manager-list,.source-manager-card,.source-manager-info,.source-manager-actions,
+.pipeline-col,.pipeline-card,.quick-action,.welcome,.sources-hero,.source-primary-card,
+.more-sheet,.more-grid,.two,.grid,.section{min-width:0;max-width:100%}
+h1,h2,h3,h4,h5,p,small,b,strong,span,label,a,li,.desc,.sub,.hint,.muted,.sourceurl,
+.source-manager-info,.source-manager-info span,.source-manager-info small{
+ min-width:0;overflow-wrap:anywhere;word-break:normal;hyphens:auto;
+}
+h1,h2,h3,h4,h5,p{max-width:100%;line-height:1.35}
+button,.btn,[role="button"]{
+ max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;
+ line-height:1.25;text-align:center;flex-shrink:0;
+}
+input,textarea,select{display:block;width:100%;max-width:100%;min-width:0}
+img,svg,video,canvas{max-width:100%;height:auto}
+.source-manager-card{
+ display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;
+ gap:11px;padding:14px;overflow:hidden;
+}
+.source-manager-info{overflow:hidden}
+.source-manager-info b,.source-manager-info span,.source-manager-info small{
+ display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.source-manager-actions{
+ grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px;min-width:0;
+}
+.source-manager-actions .btn{flex:1 1 auto;min-width:82px}
+.source-primary-top,.sources-hero-row,.sources-section-head,.split,.radar-order-top,
+.radar-order-footer,.source-primary-foot,.topbar,.top-actions,.actions{
+ min-width:0;flex-wrap:wrap;
+}
+.source-primary-copy,.radar-order-title,.radar-order-footer>span{min-width:0;flex:1 1 180px}
+.tag,.source-status-pill,.source-count{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.metric .value{overflow-wrap:anywhere;word-break:break-word;line-height:1.15}
+.tableline>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .source-manager-card{grid-template-columns:30px minmax(0,1fr);gap:9px;padding:12px}
+ .source-manager-actions{grid-column:1/-1}
+ .source-manager-actions .btn{flex:1 1 calc(33.333% - 7px);min-width:0;padding:8px 7px;font-size:10px}
+ .sources-hero-row,.sources-section-head{align-items:flex-start}
+ .source-primary-top,.source-primary-foot{align-items:flex-start;flex-wrap:wrap}
+ .topbar{gap:12px}
+ .top-actions{justify-content:flex-start}
+ .radar-order-footer .actions{width:100%;display:flex;flex-wrap:wrap}
+ .radar-order-footer .actions .btn{flex:1 1 130px}
+}
+@media(max-width:360px){
+ .source-manager-actions .btn{flex-basis:100%}
+ .main{padding-left:9px;padding-right:9px}
+}
+
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>
@@ -528,7 +583,7 @@ function toast(s){const el=document.getElementById("toast");el.textContent=s;el.
 async function waitTelegram(){for(let i=0;i<40;i++){tg=window.Telegram?.WebApp||null;if(tg){try{tg.ready();tg.expand()}catch{}if(tg.initData)return tg}await new Promise(r=>setTimeout(r,150))}return tg}
 async function api(action,payload={}){const r=await fetch("/api/dashboard",{method:action?"POST":"GET",headers:{"content-type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:action?JSON.stringify({action,...payload}):undefined,cache:"no-store"});const j=await r.json();if(!r.ok||!j.ok){const err=new Error(j.error||"Ошибка запроса");err.code=j.code;err.canForce=!!j.canForce;throw err}return j}
 let loadPromise=null;
-function dashboardCacheKey(){const id=String(tg?.initDataUnsafe?.user?.id||"");return id?"fr31-dashboard:"+id:""}
+function dashboardCacheKey(){const id=String(tg?.initDataUnsafe?.user?.id||"");return id?"fr31-dashboard:v2:"+id:""}
 function readDashboardCache(){try{const key=dashboardCacheKey(),raw=key?localStorage.getItem(key):null;if(!raw)return null;const item=JSON.parse(raw);return item?.data&&item.userId===String(tg?.initDataUnsafe?.user?.id)?item:null}catch{return null}}
 function writeDashboardCache(value){try{const key=dashboardCacheKey(),id=String(tg?.initDataUnsafe?.user?.id||"");if(key&&value?.ok)localStorage.setItem(key,JSON.stringify({userId:id,savedAt:Date.now(),data:value}))}catch{}}
 async function loadData(){if(loadPromise)return loadPromise;loadPromise=(async()=>{await waitTelegram();if(!tg?.initData){document.getElementById("connection").textContent="НЕТ АВТОРИЗАЦИИ";document.getElementById("view").innerHTML='<div class="notice error">Telegram не передал данные авторизации. Закрой мини-приложение и открой его через меню бота «Открыть кабинет».</div>';return}const cached=readDashboardCache();if(cached){data=cached.data;document.getElementById("connection").textContent="● КЭШ · ОБНОВЛЯЮ";document.getElementById("updated").textContent="Последние данные "+new Date(cached.savedAt).toLocaleString("ru-RU");render()}else{document.getElementById("connection").textContent="ЗАГРУЗКА";document.getElementById("view").innerHTML='<div class="notice">Загружаем данные кабинета…</div>'}try{const next=await api();data=next;writeDashboardCache(next);document.getElementById("connection").textContent="● ПОДКЛЮЧЕНО";document.getElementById("updated").textContent="Обновлено "+new Date(data.generatedAt).toLocaleString("ru-RU");render()}catch(e){if(cached){document.getElementById("connection").textContent="● ОФЛАЙН · КЭШ";document.getElementById("updated").textContent="Показаны сохранённые данные";toast("Нет связи с сервером. Показан кэш")}else{document.getElementById("connection").textContent="ОШИБКА";document.getElementById("view").innerHTML='<div class="notice error">'+esc(e.message)+'</div>'}}})();try{return await loadPromise}finally{loadPromise=null}}

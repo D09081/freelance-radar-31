@@ -573,6 +573,38 @@ img,svg,video,canvas{max-width:100%;height:auto}
 .more-handle{width:34px;height:4px;border-radius:8px;background:rgba(193,202,220,.28);margin:0 auto 13px}
 .more-group-title{color:#8f9db3;font-size:10px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;margin:12px 2px 8px}
 @media(prefers-reduced-motion:reduce){.first-load-orb,.first-load-track i,.more-sheet{animation:none!important;transition:none!important}.mobilebar button{transition:none!important}}
+
+/* Button layout hardening: prevent clipped labels on narrow Telegram WebView widths */
+.btn,.actions button,.deal-shortcuts .btn,.workspace-tab,.segmented button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;max-width:100%;min-height:38px;line-height:1.25;
+  white-space:normal;overflow-wrap:anywhere;word-break:normal;
+  text-align:center;flex:0 1 auto;padding:9px 12px;
+}
+.actions{align-items:stretch}
+.actions button{min-width:0;flex:1 1 118px;padding:9px 10px}
+.pipeline-card .actions button{min-width:0;width:100%;flex:initial}
+.deal-shortcuts{align-items:stretch}
+.deal-shortcuts .btn{min-width:76px}
+.top-actions{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.top-actions .btn{min-width:0}
+.quick-action{min-width:0;overflow:hidden}
+.quick-action b,.quick-action small{max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.mobilebar button{min-width:0;width:100%;max-width:100%;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.2;text-align:center}
+.more-grid button{min-width:0;max-width:100%;overflow:hidden}
+.more-grid button b,.more-grid button small{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;line-height:1.3}
+@media(max-width:760px){
+  .btn,.actions button,.deal-shortcuts .btn,.workspace-tab,.segmented button{min-height:40px;padding:9px 10px;font-size:11px}
+  .top-actions{width:100%;justify-content:flex-start}
+  .actions button{flex:1 1 calc(50% - 6px)}
+  .deal-shortcuts{display:flex;flex-wrap:wrap}
+  .deal-shortcuts .btn{flex:1 1 calc(33.333% - 7px)}
+  .mobilebar button{font-size:9px;padding:6px 1px}
+}
+@media(max-width:380px){
+  .btn,.actions button,.deal-shortcuts .btn{font-size:10px;padding:8px 7px}
+  .actions button{flex-basis:100%}
+}
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
 <div class="nav-label">РАБОЧИЙ ПРОЦЕСС</div>
 <button class="active" data-page="home"><span class="nav-ico">🏠</span>Обзор</button>

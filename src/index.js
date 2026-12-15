@@ -400,9 +400,10 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("settings:alert_threshold",String(value));
       return json({ok:true,value});
     }
-    if(["source_add","source_toggle","source_pause","source_resume","source_delete"].includes(action)){
+    if(["source_add","source_toggle","source_pause","source_resume","source_delete","source_clear_custom"].includes(action)){
       const cfg=await getSources(env);
-      if(action==="source_add"){
+      if(action==="source_clear_custom"){cfg.rss=[];cfg.channels=[];cfg.paused=[];}
+      else if(action==="source_add"){
         const type=body.type==="rss"?"rss":"channel",value=String(body.value||"").trim();
         if(type==="rss"&&!isHttpUrl(value))return json({ok:false,error:"Нужна корректная ссылка http(s)."},400);
         const entry=type==="channel"?value.replace(/^@/,""):value;
@@ -1156,11 +1157,11 @@ async function getSources(env){
     try{
       const cfg=JSON.parse(raw);
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
-      if(await env.RADAR_KV.get("sources:seed:autopilot-v5")!=="1"){
-        await env.RADAR_KV.put("sources:config:archive:autopilot-v5",JSON.stringify(normalized));
-        const clean={rss:normalized.rss.filter(url=>!/talkwalker/i.test(String(url))),channels:[],paused:[]};
+      if(await env.RADAR_KV.get("sources:seed:manager-v6")!=="1"){
+        await env.RADAR_KV.put("sources:config:archive:manager-v6",JSON.stringify(normalized));
+        const clean={rss:[],channels:[],paused:[]};
         await putSources(env,clean);
-        await env.RADAR_KV.put("sources:seed:autopilot-v5","1");
+        await env.RADAR_KV.put("sources:seed:manager-v6","1");
         return clean;
       }
       return normalized;
@@ -1253,7 +1254,7 @@ async function scanOpenRadar(env){
       await saveOrder(env,order);await markOrderSeen(env,title,description,id);await recordOrderStats(env,order);
       const score=scoreOrder(order),settings=await getRadarSettings(env);
       if(env.ADMIN_CHAT_ID&&env.BOT_TOKEN&&settings.notifyEnabled&&radarOrderAllowed(settings,order)&&score>=settings.threshold){
-        await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"🔥 НОВЫЙ ЗАКАЗ ИЗ OPENRADAR\nОценка Freelance Radar: "+score+"/100\nОценка источника: "+(order.externalScore||"нет")+"/100\n\n"+formatOrder(order),disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}});
+        await tg(env,"sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"🔥 НОВЫЙ ЗАКАЗ ИЗ OPENRADAR\nОценка Freelance Radar: "+score+"/100\nОценка источника: "+(order.externalScore||"нет")+"/100\n\n"+formatOrder(order),parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"⭐ В избранное",callback_data:"fav|"+String(order.id).slice(0,56)},{text:"✍️ Подготовить отклик",callback_data:"pitch|"+String(order.id).slice(0,56)}]]}});
       }
     }
   }catch(error){await sourceHealthMark(env,"api","openradar","OpenRadar · бесплатная база заказов",false,String(error));console.log("OpenRadar scan error",String(error));}

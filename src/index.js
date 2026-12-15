@@ -1147,25 +1147,28 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
   else await tg(env,"sendMessage",payload);
 }
 
-const DEFAULT_TELEGRAM_CHANNELS=["frilans","freelancce","freelancetg_dev","freelancetg_web","ad_unions"];
+// Curated sources for web development, Telegram bots and direct business requests.
+const DEFAULT_TELEGRAM_CHANNELS=["freelancetg_dev","freelancetg_web","frilans","freelancce","ad_unions"];
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
   if(raw){
     try{
       const cfg=JSON.parse(raw);
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
-      if(await env.RADAR_KV.get("sources:seed:direct-v2")!=="1"){
-        normalized.channels=[...new Set([...normalized.channels,...DEFAULT_TELEGRAM_CHANNELS])];
-        normalized.paused=[...new Set([...normalized.paused,...["GetClient","tgram_jobs","golubin_channel","program_job"].filter(x=>normalized.channels.includes(x)).map(x=>"channel:"+x)])];
-        await putSources(env,normalized);
-        await env.RADAR_KV.put("sources:seed:direct-v2","1");
+      if(await env.RADAR_KV.get("sources:seed:curated-v3")!=="1"){
+        // Keep a recoverable snapshot before replacing noisy legacy sources.
+        await env.RADAR_KV.put("sources:config:archive:curated-v3",JSON.stringify(normalized));
+        const curated={rss:[],channels:[...DEFAULT_TELEGRAM_CHANNELS],paused:[]};
+        await putSources(env,curated);
+        await env.RADAR_KV.put("sources:seed:curated-v3","1");
+        return curated;
       }
       return normalized;
     }catch{}
   }
-  const cfg={rss:(env.RSS_FEEDS||"").split(/\s*,\s*/).filter(Boolean),channels:[...new Set([...(env.TELEGRAM_CHANNELS||"").split(/[\s,;]+/).map(x=>x.replace(/^@/,"").trim()).filter(Boolean),...DEFAULT_TELEGRAM_CHANNELS])],paused:[]};
+  const cfg={rss:[],channels:[...DEFAULT_TELEGRAM_CHANNELS],paused:[]};
   await putSources(env,cfg);
-  await env.RADAR_KV.put("sources:seed:direct-v1","1");
+  await env.RADAR_KV.put("sources:seed:curated-v3","1");
   return cfg;
 }
 async function putSources(env,cfg){await env.RADAR_KV.put("sources:config",JSON.stringify({rss:cfg.rss||[],channels:cfg.channels||[],paused:cfg.paused||[]}));}

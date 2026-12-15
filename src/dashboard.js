@@ -179,18 +179,16 @@ textarea{min-height:92px}
 }
 
 </style></head><body><div class="app-shell"><aside class="sidebar"><div class="brand"><div class="logo">R</div><div><div class="eyebrow">FREELANCE RADAR · 31</div><h1>Личный кабинет</h1></div></div><nav class="nav" id="nav">
-<div class="nav-label">РАБОЧИЕ ПРОСТРАНСТВА</div>
-<button class="active" data-page="home"><span class="nav-ico">⌂</span>Главная</button>
-<button data-page="crm"><span class="nav-ico">▦</span>Продажи и CRM</button>
-<button data-page="orders"><span class="nav-ico">⌖</span>Поиск заказов</button>
-<button data-page="businesshunter"><span class="nav-ico">◎</span>Разведка бизнеса</button>
-<button data-page="products"><span class="nav-ico">✧</span>Продукты и активы</button>
-<button data-page="settings"><span class="nav-ico">⚙</span>Управление</button>
-<div class="nav-label">БЫСТРЫЙ ДОСТУП</div>
-<button data-page="tasks"><span class="nav-ico">◷</span>Задачи</button>
-<button data-page="finance"><span class="nav-ico">₽</span>Финансы</button>
-<button type="button" onclick="toggleMore()"><span class="nav-ico">•••</span>Все инструменты</button>
-</nav><div class="sidebar-bottom">Личный рабочий контур<br>Freelance Radar 31 · v2</div></aside><main class="main"><header class="topbar"><div class="topbar-left"><div class="page-nav"><button class="btn back-btn" onclick="goBack()" title="Вернуться на предыдущую страницу">← Назад</button><button class="btn subtle home-btn" onclick="goHome()" title="На главную">⌂ Кабинет</button></div><h2 id="pageTitle">Обзор</h2><p class="sub" id="updated">Загружаем данные…</p></div><div class="top-actions"><div class="connection" id="connection">ПОДКЛЮЧЕНИЕ</div><button class="btn" onclick="loadData()">↻ Обновить</button></div></header><section id="view" class="view"></section><div class="footer">Freelance Radar 31 · приватный рабочий кабинет</div></main></div><nav class="mobilebar" id="mobilebar" aria-label="Основная навигация"><button type="button" data-page="home" aria-label="Главная"><span>⌂</span><b>Главная</b></button><button type="button" data-page="orders" aria-label="Поиск заказов"><span>⌖</span><b>Заказы</b></button><button type="button" data-page="crm" aria-label="Продажи и клиенты"><span>▦</span><b>Продажи</b></button><button type="button" data-page="products" aria-label="Продукты и активы"><span>✧</span><b>Активы</b></button><button type="button" data-more="1" id="moreButton" aria-label="Все разделы"><span>☰</span><b>Меню</b></button></nav><div class="more-backdrop hidden" id="moreBackdrop" onclick="closeMore()"></div><section class="more-sheet hidden" id="moreSheet" aria-label="Дополнительные разделы"><div class="more-handle"></div><div class="more-title">Рабочие пространства</div>
+<div class="nav-label">ОСНОВНОЙ РАБОЧИЙ ЦИКЛ</div>
+<button class="active" data-page="home"><span class="nav-ico">⌂</span>Обзор и приоритеты</button>
+<button data-page="businesshunter"><span class="nav-ico">◎</span>Поиск компаний</button>
+<button data-page="clientradar"><span class="nav-ico">⌕</span>Аудит и возможности</button>
+<button data-page="crm"><span class="nav-ico">▦</span>Клиенты и сделки</button>
+<button data-page="orders"><span class="nav-ico">↘</span>Входящие заказы</button>
+<div class="nav-label">РАБОЧИЕ ИНСТРУМЕНТЫ</div>
+<button data-page="tasks"><span class="nav-ico">◷</span>Следующие действия</button>
+<button type="button" onclick="toggleMore()"><span class="nav-ico">•••</span>Настройки и отчёты</button>
+</nav><div class="sidebar-bottom">Личный рабочий контур<br>Freelance Radar 31 · v2</div></aside><main class="main"><header class="topbar"><div class="topbar-left"><div class="page-nav"><button class="btn back-btn" onclick="goBack()" title="Вернуться на предыдущую страницу">← Назад</button><button class="btn subtle home-btn" onclick="goHome()" title="На главную">⌂ Кабинет</button></div><h2 id="pageTitle">Обзор</h2><p class="sub" id="updated">Загружаем данные…</p></div><div class="top-actions"><div class="connection" id="connection">ПОДКЛЮЧЕНИЕ</div><button class="btn" onclick="loadData()">↻ Обновить</button></div></header><section id="view" class="view"></section><div class="footer">Freelance Radar 31 · приватный рабочий кабинет</div></main></div><nav class="mobilebar" id="mobilebar" aria-label="Основная навигация"><button type="button" data-page="home" aria-label="Главная"><span>⌂</span><b>Обзор</b></button><button type="button" data-page="businesshunter" aria-label="Поиск компаний"><span>◎</span><b>Компании</b></button><button type="button" data-page="crm" aria-label="CRM"><span>▦</span><b>CRM</b></button><button type="button" data-page="orders" aria-label="Заказы"><span>↘</span><b>Заказы</b></button><button type="button" data-more="1" id="moreButton" aria-label="Дополнительные разделы"><span>☰</span><b>Ещё</b></button></nav><div class="more-backdrop hidden" id="moreBackdrop" onclick="closeMore()"></div><section class="more-sheet hidden" id="moreSheet" aria-label="Дополнительные разделы"><div class="more-handle"></div><div class="more-title">Рабочие пространства</div>
 <div class="more-groups">
 <div class="more-group"><div class="more-group-title">Главная</div><div class="more-grid"><button data-page="home"><span>⌂</span><b>Обзор</b><small>Сводка и приоритеты</small></button></div></div>
 <div class="more-group"><div class="more-group-title">Продажи</div><div class="more-grid"><button data-page="crm"><span>▦</span><b>Клиенты и сделки</b><small>CRM, лиды и воронка</small></button><button data-page="clientradar"><span>⌖</span><b>Аудит клиентов</b><small>Поиск точек роста</small></button><button data-page="tasks"><span>◷</span><b>Задачи</b><small>Сроки и напоминания</small></button></div></div>

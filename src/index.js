@@ -187,7 +187,7 @@ async function handleDashboardApi(request,env){
       const statuses=["new","audited","prepared","contacted","replied","interested","client","rejected"],categories=["sites","bots","auto","other"],seen=new Set(),leads=[];
       for(const item of body.leads){if(!item||typeof item!=="object")continue;const id=String(item.id||crypto.randomUUID()).slice(0,64),name=String(item.name||"").trim().slice(0,140);if(!name||seen.has(id))continue;
         const cleanUrl=value=>{let v=String(value||"").trim().slice(0,500);if(!v)return "";try{const u=new URL(v);return ["http:","https:"].includes(u.protocol)?v:"";}catch{return "";}};
-        seen.add(id);leads.push({id,name,company:String(item.company||"").trim().slice(0,140),category:categories.includes(item.category)?item.category:"other",city:String(item.city||"").trim().slice(0,100),website:cleanUrl(item.website),contact:String(item.contact||"").trim().slice(0,200),sourceUrl:cleanUrl(item.sourceUrl),need:String(item.need||"").trim().slice(0,1000),notes:String(item.notes||"").trim().slice(0,3000),status:statuses.includes(item.status)?item.status:"new",audit:item.audit&&typeof item.audit==="object"?item.audit:null,history:Array.isArray(item.history)?item.history.slice(-100).map(e=>({id:String(e.id||crypto.randomUUID()).slice(0,64),type:String(e.type||"note").slice(0,30),text:String(e.text||"").slice(0,500),at:Number(e.at)||Date.now()})):[],createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
+        seen.add(id);leads.push({id,name,company:String(item.company||"").trim().slice(0,140),category:categories.includes(item.category)?item.category:"other",city:String(item.city||"").trim().slice(0,100),website:cleanUrl(item.website),contact:String(item.contact||"").trim().slice(0,200),sourceUrl:cleanUrl(item.sourceUrl),need:String(item.need||"").trim().slice(0,1000),notes:String(item.notes||"").trim().slice(0,3000),status:statuses.includes(item.status)?item.status:"new",audit:item.audit&&typeof item.audit==="object"?item.audit:null,draftPitch:String(item.draftPitch||"").slice(0,5000),automation:item.automation&&typeof item.automation==="object"?{lastAttempt:Number(item.automation.lastAttempt)||0,lastSuccess:Number(item.automation.lastSuccess)||0,lastError:String(item.automation.lastError||"").slice(0,180)}:{},history:Array.isArray(item.history)?item.history.slice(-100).map(e=>({id:String(e.id||crypto.randomUUID()).slice(0,64),type:String(e.type||"note").slice(0,30),text:String(e.text||"").slice(0,500),at:Number(e.at)||Date.now()})):[],createdAt:Number(item.createdAt)||Date.now(),updatedAt:Date.now()});
       }
       await env.RADAR_KV.put("leads:"+chatId,JSON.stringify(leads));return json({ok:true,leads});
     }
@@ -518,9 +518,46 @@ async function checkReminders(env,now=Date.now()){
 }
 async function runScheduledTasks(env,event){
   await scanFeeds(env);
+  await runLeadAutomation(env);
   await checkReminders(env,event?.scheduledTime||Date.now());
   const local=moscowDateParts(event?.scheduledTime||Date.now());
   if(local.hour===20&&local.minute<15)await sendDailyReport(env,local.date,true);
+}
+
+function buildLeadDraft(lead,audit){
+  const company=String(lead.company||lead.name||"ваша компания").trim().slice(0,120);
+  const need=String(lead.need||"").trim().slice(0,240);
+  const opportunities=Array.isArray(audit?.opportunities)?audit.opportunities.slice(0,2).map(x=>typeof x==="string"?x:String(x.label||x.title||"")).filter(Boolean):[];
+  const observations=opportunities.length?opportunities.join("; "):"есть несколько моментов на сайте, которые стоит проверить с точки зрения удобства клиентов";
+  const service=lead.category==="bots"?"Telegram-бота":lead.category==="auto"?"автоматизации процессов":"сайта";
+  return "Здравствуйте! Посмотрел(а) сайт компании «"+company+"» и заметил(а): "+observations+".\n\nМогу помочь с улучшением "+service+" и предложить конкретные варианты без лишней переделки. "+(need?"Также учёл(а) вашу задачу: "+need+". ":"")+"Если актуально, могу коротко описать, что именно стоит улучшить и сколько это может занять.";
+}
+
+async function runLeadAutomation(env){
+  if(!env.RADAR_KV||!env.ADMIN_CHAT_ID||!env.BOT_TOKEN)return;
+  const chatId=String(env.ADMIN_CHAT_ID),key="leads:"+chatId;
+  let leads=[];try{leads=JSON.parse(await env.RADAR_KV.get(key)||"[]");}catch{return;}
+  if(!Array.isArray(leads)||!leads.length)return;
+  let changed=false,processed=0;const notices=[];
+  for(const lead of leads){
+    if(processed>=2)break;
+    if(!lead||!lead.website||lead.audit||["rejected","client"].includes(lead.status))continue;
+    const lastAttempt=Number(lead.automation?.lastAttempt||0);
+    if(Date.now()-lastAttempt<24*60*60*1000)continue;
+    processed++;lead.automation={...(lead.automation||{}),lastAttempt:Date.now()};
+    const audit=await auditPublicWebsite(lead.website);
+    if(!audit.ok){lead.automation.lastError=String(audit.error||"Аудит не выполнен").slice(0,180);changed=true;continue;}
+    lead.audit=audit;
+    lead.draftPitch=buildLeadDraft(lead,audit);
+    lead.status=lead.status==="new"?"audited":lead.status;
+    lead.automation={...lead.automation,lastSuccess:Date.now(),lastError:""};
+    lead.history=Array.isArray(lead.history)?lead.history:[];
+    lead.history.push({id:crypto.randomUUID(),type:"automation",text:"Автоматически проверен сайт; подготовлен черновик персонального обращения.",at:Date.now()});
+    lead.updatedAt=Date.now();changed=true;
+    notices.push("• "+String(lead.company||lead.name).slice(0,90)+" — сайт проверен, черновик готов.");
+  }
+  if(changed)await env.RADAR_KV.put(key,JSON.stringify(leads));
+  if(notices.length)await tg(env,"sendMessage",{chat_id:chatId,text:"🤖 АВТОПИЛОТ FREELANCE RADAR\n\n"+notices.join("\n")+"\n\nОткрой Mini App, чтобы проверить результат и при необходимости отправить сообщение.",reply_markup:mainKeyboard()});
 }
 async function sendDailyReport(env,date=null,once=false,chatId=null){
   const reportDate=date||moscowDateParts().date;

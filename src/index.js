@@ -1131,17 +1131,18 @@ async function sendFavorites(env, chatId, page, editMessageId = null) {
   else await tg(env,"sendMessage",payload);
 }
 
-const DEFAULT_TELEGRAM_CHANNELS=["frilans","freelancce","GetClient","tgram_jobs","golubin_channel","program_job","freelancetg_dev","freelancetg_web","ad_unions"];
+const DEFAULT_TELEGRAM_CHANNELS=["frilans","freelancce","freelancetg_dev","freelancetg_web","ad_unions"];
 async function getSources(env){
   const raw=await env.RADAR_KV.get("sources:config");
   if(raw){
     try{
       const cfg=JSON.parse(raw);
       const normalized={rss:Array.isArray(cfg.rss)?cfg.rss:[],channels:Array.isArray(cfg.channels)?cfg.channels:[],paused:Array.isArray(cfg.paused)?cfg.paused:[]};
-      if(await env.RADAR_KV.get("sources:seed:direct-v1")!=="1"){
+      if(await env.RADAR_KV.get("sources:seed:direct-v2")!=="1"){
         normalized.channels=[...new Set([...normalized.channels,...DEFAULT_TELEGRAM_CHANNELS])];
+        normalized.paused=[...new Set([...normalized.paused,...["GetClient","program_job"].filter(x=>normalized.channels.includes(x)).map(x=>"channel:"+x)])];
         await putSources(env,normalized);
-        await env.RADAR_KV.put("sources:seed:direct-v1","1");
+        await env.RADAR_KV.put("sources:seed:direct-v2","1");
       }
       return normalized;
     }catch{}

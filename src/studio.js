@@ -26,6 +26,11 @@ export async function handlePublicRequest(request,env){
   if(name.length<2||contactValue.length<3||message.length<8)return new Response(JSON.stringify({ok:false,error:"Заполните имя, контакт и опишите задачу подробнее."}),{status:400,headers:{"content-type":"application/json"}});
   let leads=[];try{leads=JSON.parse(await env.RADAR_KV.get("studio:inquiries")||"[]");if(!Array.isArray(leads))leads=[];}catch{}
   const lead={id:crypto.randomUUID(),name,contact:contactValue,message,createdAt:now,status:"new",source:"website"};leads.unshift(lead);await env.RADAR_KV.put("studio:inquiries",JSON.stringify(leads.slice(0,500)));await env.RADAR_KV.put(rateKey,String(now),{expirationTtl:120});
+  if(env.ADMIN_CHAT_ID){
+    const crmKey="leads:"+String(env.ADMIN_CHAT_ID);let crmLeads=[];try{crmLeads=JSON.parse(await env.RADAR_KV.get(crmKey)||"[]");if(!Array.isArray(crmLeads))crmLeads=[];}catch{}
+    crmLeads.unshift({id:lead.id,name,company:"",category:"other",city:"",website:"",contact:contactValue,sourceUrl:"",need:message,notes:"Заявка с публичного сайта Radar Studio",status:"new",audit:null,draftPitch:"",automation:{},history:[{id:crypto.randomUUID(),type:"website",text:"Заявка поступила с публичного сайта Radar Studio.",at:now}],createdAt:now,updatedAt:now});
+    await env.RADAR_KV.put(crmKey,JSON.stringify(crmLeads.slice(0,300)));
+  }
   if(env.BOT_TOKEN&&env.ADMIN_CHAT_ID){const safe=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));try{await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.ADMIN_CHAT_ID,text:"📩 <b>Новая заявка с сайта Radar Studio</b>\n\n<b>Имя:</b> "+safe(name)+"\n<b>Контакт:</b> "+safe(contactValue)+"\n<b>Задача:</b> "+safe(message),parse_mode:"HTML"})});}catch{}}
   return new Response(JSON.stringify({ok:true,id:lead.id}),{headers:{"content-type":"application/json","cache-control":"no-store"}});
  }

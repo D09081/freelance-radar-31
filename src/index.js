@@ -327,6 +327,8 @@ async function handleDashboardApi(request,env){
       if(!Array.isArray(inquiries))inquiries=[];
       const item=inquiries.find(x=>x.id===id);if(!item)return json({ok:false,error:"Заявка не найдена."},404);
       item.status=status;item.updatedAt=Date.now();await env.RADAR_KV.put("studio:inquiries",JSON.stringify(inquiries));
+      let crmLeads=[];try{crmLeads=JSON.parse(await env.RADAR_KV.get("leads:"+chatId)||"[]");}catch{}
+      if(Array.isArray(crmLeads)){const crmLead=crmLeads.find(x=>x.id===id);if(crmLead){crmLead.status=({new:"new",in_progress:"prepared",done:"contacted",spam:"rejected"})[status];crmLead.updatedAt=Date.now();await env.RADAR_KV.put("leads:"+chatId,JSON.stringify(crmLeads));}}
       return json({ok:true,inquiries});
     }
     if(action==="backup_export"){

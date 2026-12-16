@@ -282,6 +282,15 @@ async function handleDashboardApi(request,env){
       articles.unshift(article);await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));await env.RADAR_KV.put(usageKey,String(used+1),{expirationTtl:172800});
       return json({ok:true,article,articles,remaining:2-used});
     }
+    if(action==="studio_automation_save"){
+      const topics=Array.isArray(body.topics)?body.topics.slice(0,40).map(x=>String(x||"").trim().slice(0,180)).filter(x=>x.length>=8):[];
+      if(body.enabled&&topics.length<3)return json({ok:false,error:"Для автопилота добавь хотя бы 3 темы."},400);
+      const current={enabled:!!body.enabled,topics,frequency:"weekly",updatedAt:Date.now()};
+      let previous={};try{previous=JSON.parse(await env.RADAR_KV.get("studio:automation")||"{}");}catch{}
+      const config={...current,lastWeek:previous.lastWeek||"",nextIndex:Number(previous.nextIndex)||0};
+      await env.RADAR_KV.put("studio:automation",JSON.stringify(config));
+      return json({ok:true,automation:config});
+    }
     if(action==="studio_article_save"){
       const id=String(body.id||crypto.randomUUID()).slice(0,64);
       const title=String(body.title||"").trim().slice(0,180);
@@ -321,7 +330,7 @@ async function handleDashboardApi(request,env){
       return json({ok:true,inquiries});
     }
     if(action==="backup_export"){
-      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId,"productideas:"+chatId,"marketassets:"+chatId,"studio:articles","studio:inquiries","mergelog:"+chatId+":"];
+      const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId,"productideas:"+chatId,"marketassets:"+chatId,"studio:articles","studio:inquiries","studio:automation","mergelog:"+chatId+":"];
       const keys=new Map();
       for(const prefix of prefixes){
         let cursor;
@@ -341,7 +350,7 @@ async function handleDashboardApi(request,env){
     if(action==="backup_restore"){
       const backup=body.backup;
       if(!backup||backup.format!=="freelance-radar-31"||backup.version!==1||String(backup.owner)!==chatId||!Array.isArray(backup.entries)||backup.entries.length>5000)return json({ok:false,error:"Файл резервной копии не подходит этому аккаунту или повреждён."},400);
-      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:","mergelog:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||key==="leads:"+chatId||key==="productideas:"+chatId||key==="marketassets:"+chatId||key==="studio:articles"||key==="studio:inquiries"||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
+      const allowed=key=>key.startsWith("order:")||["status:","client:","contactbook:","note:","reminder:","favorite:","mergelog:"].some(prefix=>key.startsWith(prefix+chatId+":"))||key==="sources:config"||key==="pitchtemplates:"+chatId||key==="leads:"+chatId||key==="productideas:"+chatId||key==="marketassets:"+chatId||key==="studio:articles"||key==="studio:inquiries"||key==="studio:automation"||["settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded"].includes(key);
       const seen=new Set(),entries=[];
       for(const item of backup.entries){
         if(!item||typeof item.key!=="string"||typeof item.value!=="string"||!allowed(item.key)||seen.has(item.key)||item.value.length>200000)return json({ok:false,error:"В резервной копии обнаружены некорректные данные."},400);
@@ -636,13 +645,14 @@ async function handleDashboardApi(request,env){
   let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch(error){console.error("dashboard_merge_log_failed",error?.message||error);}
   const statusSources=[...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}].slice(0,20);
   const sourceStatuses=await Promise.all(statusSources.map(async source=>{let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch(error){health={ok:false,error:String(error?.message||error).slice(0,120)};}return {key:source.type+":"+source.value,type:source.type,value:source.value,health};}));
-  let studioArticles=[],studioInquiries=[];
+  let studioArticles=[],studioInquiries=[],studioAutomation={enabled:false,topics:[],frequency:"weekly"};
   try{const raw=await env.RADAR_KV.get("studio:articles");studioArticles=raw?JSON.parse(raw):[];if(!Array.isArray(studioArticles))studioArticles=[];}catch{}
   try{const raw=await env.RADAR_KV.get("studio:inquiries");studioInquiries=raw?JSON.parse(raw):[];if(!Array.isArray(studioInquiries))studioInquiries=[];}catch{}
+  try{const raw=await env.RADAR_KV.get("studio:automation");if(raw)studioAutomation={...studioAutomation,...JSON.parse(raw)};}catch{}
   return json({ok:true,partial:listed.keys.length>=100,loadedOrderCount:orders.length,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,studioArticles,studioInquiries,studioAiReady:!!env.GEMINI_API_KEY,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,studioArticles,studioInquiries,studioAutomation,studioAiReady:!!env.GEMINI_API_KEY,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){
@@ -680,6 +690,38 @@ async function checkReminders(env,now=Date.now()){
     if(result?.ok)await env.RADAR_KV.delete(item.name);
   }
 }
+async function runStudioContentAutopilot(env,event){
+  if(!env.RADAR_KV||!env.GEMINI_API_KEY||!env.ADMIN_CHAT_ID)return;
+  let config={};try{config=JSON.parse(await env.RADAR_KV.get("studio:automation")||"{}");}catch{return;}
+  if(!config.enabled||!Array.isArray(config.topics)||config.topics.length<3)return;
+  const now=Number(event?.scheduledTime)||Date.now();
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",weekday:"short",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(now));
+  const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  if(values.weekday!=="Mon"||Number(values.hour)!==10)return;
+  const weekKey=values.year+"-"+values.month+"-"+values.day;
+  if(config.lastWeek===weekKey)return;
+  const owner=String(env.ADMIN_CHAT_ID),usageKey="studio:ai:usage:"+owner+":"+weekKey.replace(/-/g,"");
+  const used=Number(await env.RADAR_KV.get(usageKey)||0);if(used>=3)return;
+  const topics=config.topics,idx=Math.max(0,Number(config.nextIndex)||0)%topics.length,topic=String(topics[idx]||"").slice(0,180);
+  const model=String(env.GEMINI_MODEL||"gemini-3.8-flash").trim().replace(/[^a-zA-Z0-9._-]/g,"").slice(0,80);
+  const prompt="Ты редактор небольшой независимой веб-студии Radar Studio. Пиши на русском языке, полезно и конкретно. Реальные направления: Telegram-боты, сайты и лендинги, Telegram Mini Apps, интеграции API и автоматизация бизнес-процессов. Тема: "+topic+". Создай самостоятельную практическую SEO-статью для владельца малого бизнеса. Не выдумывай клиентские кейсы, отзывы, цифры, статистику, цены, гарантии, сроки или факты о компании. Не обещай позиции в поиске или рост продаж. Объясняй пошагово, приводи нейтральные примеры и чек-листы. В конце добавь ненавязчивый призыв обсудить задачу с Radar Studio. Верни только JSON с полями title (до 100 символов), description (120–220 символов), content (полный текст 5000–9000 символов, обычный текст с абзацами и маркированными пунктами через дефис).";
+  try{
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:5000}}),signal:AbortSignal.timeout(45000)});
+    if(!response.ok){console.error("studio_autopilot_gemini_http",response.status);return;}
+    const result=await response.json(),raw=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+    let draft;try{draft=JSON.parse(raw);}catch{console.error("studio_autopilot_invalid_json");return;}
+    const title=String(draft.title||"").trim().slice(0,180),description=String(draft.description||"").trim().slice(0,320),content=String(draft.content||"").trim().slice(0,18000);
+    if(title.length<8||description.length<20||content.length<1200)return;
+    let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");}catch{}
+    if(!Array.isArray(articles))articles=[];
+    const base=title.toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-я0-9]+/gi,"-").replace(/^-|-$/g,"").slice(0,80)||"material";
+    const article={id:crypto.randomUUID(),title,slug:base+"-"+Date.now().toString(36),description,content,status:"draft",publishAt:0,publishedAt:0,createdAt:Date.now(),updatedAt:Date.now(),generatedBy:model,topic};
+    articles.unshift(article);await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));
+    config.lastWeek=weekKey;config.nextIndex=(idx+1)%topics.length;config.lastGeneratedAt=Date.now();
+    await env.RADAR_KV.put("studio:automation",JSON.stringify(config));await env.RADAR_KV.put(usageKey,String(used+1),{expirationTtl:172800});
+    if(env.BOT_TOKEN)await tg(env,"sendMessage",{chat_id:owner,text:"✦ RADAR STUDIO · НОВЫЙ AI-ЧЕРНОВИК\n\n"+title+"\n\nТема: "+topic+"\n\nМатериал сохранён в разделе Radar Studio. Проверь факты и отредактируй перед публикацией.",reply_markup:mainKeyboard()});
+  }catch(error){console.error("studio_autopilot_failed",error?.message||error);}
+}
 async function promoteStudioArticle(env,article){
   if(!env.BOT_TOKEN||!env.STUDIO_CHANNEL_ID||!article?.slug)return false;
   const safe=value=>String(value||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
@@ -705,6 +747,7 @@ async function publishStudioArticles(env){
   if(changed)await env.RADAR_KV.put("studio:articles",JSON.stringify(articles));
 }
 async function runScheduledTasks(env,event){
+  await runStudioContentAutopilot(env,event);
   await publishStudioArticles(env);
   await scanOpenRadar(env);
   await scanFeeds(env);

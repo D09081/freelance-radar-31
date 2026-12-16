@@ -63,6 +63,18 @@ test("public lead form stores inquiry and rate-limits repeated submissions",asyn
   assert.equal(second.status,429);
 });
 
+test("weekly content autopilot requires at least three topics and stores an opt-in config",async()=>{
+  const env=envWithKv();
+  const invalid=await worker.fetch(adminRequest({action:"studio_automation_save",enabled:true,topics:["Одна тема"]}),env,{waitUntil(){}});
+  assert.equal(invalid.status,400);
+  const saved=await worker.fetch(adminRequest({action:"studio_automation_save",enabled:true,topics:["Как выбрать Telegram-бота","Когда бизнесу нужен сайт","Как автоматизировать заявки"]}),env,{waitUntil(){}});
+  assert.equal(saved.status,200);
+  const config=JSON.parse(await env.RADAR_KV.get("studio:automation"));
+  assert.equal(config.enabled,true);
+  assert.equal(config.topics.length,3);
+  assert.equal(config.frequency,"weekly");
+});
+
 test("Studio articles require Telegram admin authorization and become public when published",async()=>{
   const env=envWithKv();
   const article={action:"studio_article_save",title:"Как принимать заявки через Telegram",description:"Практическое руководство по связке сайта и Telegram для малого бизнеса.",content:"Подробный материал. ".repeat(20),status:"published"};

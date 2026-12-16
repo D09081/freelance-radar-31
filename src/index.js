@@ -255,6 +255,39 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("pitchtemplates:"+chatId,JSON.stringify(templates));
       return json({ok:true,templates});
     }
+    if(action==="studio_article_save"){
+      const id=String(body.id||crypto.randomUUID()).slice(0,64);
+      const title=String(body.title||"").trim().slice(0,180);
+      const description=String(body.description||"").trim().slice(0,320);
+      const content=String(body.content||"").trim().slice(0,18000);
+      const status=["draft","scheduled","published"].includes(body.status)?body.status:"draft";
+      const publishAt=Number(body.publishAt)||0;
+      if(title.length<8||description.length<20||content.length<120)return json({ok:false,error:"Добавь заголовок, описание и полноценный текст материала."},400);
+      if(status==="scheduled"&&(!publishAt||publishAt<Date.now()-60000))return json({ok:false,error:"Для отложенной публикации выбери время в будущем."},400);
+      let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");if(!Array.isArray(articles))articles=[];}catch{}
+      const slug=String(body.slug||title.toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-я0-9]+/gi,"-").replace(/^-|-$/g,"")).slice(0,90);
+      if(!slug)return json({ok:false,error:"Не удалось создать адрес материала."},400);
+      const previous=articles.find(x=>x.id===id);
+      const article={id,title,slug,description,content,status,publishAt:status==="scheduled"?publishAt:0,publishedAt:status==="published"?(previous?.publishedAt||Date.now()):0,updatedAt:Date.now(),createdAt:previous?.createdAt||Date.now()};
+      if(articles.some(x=>x.slug===slug&&x.id!==id))return json({ok:false,error:"Такой адрес статьи уже занят."},409);
+      articles=articles.filter(x=>x.id!==id);articles.unshift(article);
+      await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));
+      return json({ok:true,article,articles:articles.slice(0,200)});
+    }
+    if(action==="studio_article_delete"){
+      const id=String(body.id||"").slice(0,64);let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");}catch{}
+      if(!Array.isArray(articles))articles=[];
+      articles=articles.filter(x=>x.id!==id);await env.RADAR_KV.put("studio:articles",JSON.stringify(articles));
+      return json({ok:true,articles});
+    }
+    if(action==="studio_inquiry_status"){
+      const id=String(body.id||"").slice(0,64),status=["new","in_progress","done","spam"].includes(body.status)?body.status:"new";
+      let inquiries=[];try{inquiries=JSON.parse(await env.RADAR_KV.get("studio:inquiries")||"[]");}catch{}
+      if(!Array.isArray(inquiries))inquiries=[];
+      const item=inquiries.find(x=>x.id===id);if(!item)return json({ok:false,error:"Заявка не найдена."},404);
+      item.status=status;item.updatedAt=Date.now();await env.RADAR_KV.put("studio:inquiries",JSON.stringify(inquiries));
+      return json({ok:true,inquiries});
+    }
     if(action==="backup_export"){
       const prefixes=["order:","status:"+chatId+":","client:"+chatId+":","contactbook:"+chatId+":","note:"+chatId+":","reminder:"+chatId+":","favorite:"+chatId+":","sources:config","settings:alert_threshold","settings:radar_min_budget","settings:radar_notify_enabled","settings:radar_categories","settings:radar_excluded","pitchtemplates:"+chatId,"leads:"+chatId,"productideas:"+chatId,"marketassets:"+chatId,"mergelog:"+chatId+":"];
       const keys=new Map();
@@ -571,10 +604,13 @@ async function handleDashboardApi(request,env){
   let mergeLog=[];try{mergeLog=await listMergeLog(env.RADAR_KV,chatId);}catch(error){console.error("dashboard_merge_log_failed",error?.message||error);}
   const statusSources=[...sources.channels.map(value=>({type:"channel",value})),...sources.rss.map(value=>({type:"rss",value})),{type:"api",value:"openradar"}].slice(0,20);
   const sourceStatuses=await Promise.all(statusSources.map(async source=>{let health=null;try{health=await sourceHealth(env,source.type,source.value);}catch(error){health={ok:false,error:String(error?.message||error).slice(0,120)};}return {key:source.type+":"+source.value,type:source.type,value:source.value,health};}));
+  let studioArticles=[],studioInquiries=[];
+  try{const raw=await env.RADAR_KV.get("studio:articles");studioArticles=raw?JSON.parse(raw):[];if(!Array.isArray(studioArticles))studioArticles=[];}catch{}
+  try{const raw=await env.RADAR_KV.get("studio:inquiries");studioInquiries=raw?JSON.parse(raw):[];if(!Array.isArray(studioInquiries))studioInquiries=[];}catch{}
   return json({ok:true,partial:listed.keys.length>=100,loadedOrderCount:orders.length,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,studioArticles,studioInquiries,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){
@@ -612,7 +648,20 @@ async function checkReminders(env,now=Date.now()){
     if(result?.ok)await env.RADAR_KV.delete(item.name);
   }
 }
+async function publishStudioArticles(env){
+  if(!env.RADAR_KV)return;
+  let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");}catch{return;}
+  if(!Array.isArray(articles)||!articles.length)return;
+  const now=Date.now();let changed=false;
+  for(const article of articles){
+    if(article&&article.status==="scheduled"&&Number(article.publishAt)>0&&Number(article.publishAt)<=now){
+      article.status="published";article.publishedAt=now;article.updatedAt=now;changed=true;
+    }
+  }
+  if(changed)await env.RADAR_KV.put("studio:articles",JSON.stringify(articles));
+}
 async function runScheduledTasks(env,event){
+  await publishStudioArticles(env);
   await scanOpenRadar(env);
   await scanFeeds(env);
   await runLeadAutomation(env);

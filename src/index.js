@@ -255,6 +255,33 @@ async function handleDashboardApi(request,env){
       await env.RADAR_KV.put("pitchtemplates:"+chatId,JSON.stringify(templates));
       return json({ok:true,templates});
     }
+    if(action==="studio_generate_draft"){
+      if(!env.GEMINI_API_KEY)return json({ok:false,error:"Не подключён Gemini API. Добавь GEMINI_API_KEY в Cloudflare Worker Secrets."},503);
+      const topic=String(body.topic||"").trim().slice(0,240);
+      if(topic.length<8)return json({ok:false,error:"Напиши тему статьи — хотя бы несколько слов."},400);
+      const date=moscowDateParts().date.replace(/-/g,"");
+      const usageKey="studio:ai:usage:"+chatId+":"+date;
+      const used=Number(await env.RADAR_KV.get(usageKey)||0);
+      if(used>=3)return json({ok:false,error:"Лимит генерации на сегодня — 3 черновика. Попробуй завтра."},429);
+      const model=String(env.GEMINI_MODEL||"gemini-3.8-flash").trim().replace(/[^a-zA-Z0-9._-]/g,"").slice(0,80);
+      const prompt="Ты редактор небольшой независимой веб-студии Radar Studio. Пиши на русском языке, полезно и конкретно. Наша реальная специализация: Telegram-боты, сайты и лендинги, Telegram Mini Apps, интеграции API и автоматизация бизнес-процессов. Тема статьи: "+topic+". Создай самостоятельную практическую SEO-статью для владельца малого бизнеса. Не выдумывай клиентские кейсы, отзывы, цифры, статистику, цены, гарантии, сроки или факты о нашей компании. Не заявляй, что мы делали проекты, которых нет. Не обещай позиции в поиске или рост продаж. Объясняй пошагово, приводи нейтральные примеры и чек-листы. В конце добавь ненавязчивый призыв обсудить похожую задачу с Radar Studio. Верни только JSON с полями title (до 100 символов), description (120–220 символов), content (полный текст 5000–9000 символов, обычный текст с абзацами и маркированными пунктами через дефис).";
+      let response;
+      try{
+        response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:5000}}),signal:AbortSignal.timeout(45000)});
+      }catch(error){return json({ok:false,error:"Gemini не ответил: "+String(error?.message||"ошибка соединения").slice(0,140)},502);}
+      const result=await response.json().catch(()=>null);
+      if(!response.ok)return json({ok:false,error:"Gemini API вернул HTTP "+response.status+". Проверь ключ, модель и квоту.",detail:String(result?.error?.message||"").slice(0,180)},502);
+      const rawText=result?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+      let draft;try{draft=JSON.parse(rawText);}catch{return json({ok:false,error:"Модель вернула некорректный формат. Попробуй ещё раз."},502);}
+      const title=String(draft.title||"").trim().slice(0,180),description=String(draft.description||"").trim().slice(0,320),content=String(draft.content||"").trim().slice(0,18000);
+      if(title.length<8||description.length<20||content.length<1200)return json({ok:false,error:"Черновик получился слишком коротким. Попробуй уточнить тему."},502);
+      let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");if(!Array.isArray(articles))articles=[];}catch{}
+      const base=title.toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-я0-9]+/gi,"-").replace(/^-|-$/g,"").slice(0,80)||"material";
+      const slug=base+"-"+Date.now().toString(36);
+      const article={id:crypto.randomUUID(),title,slug,description,content,status:"draft",publishAt:0,publishedAt:0,createdAt:Date.now(),updatedAt:Date.now(),generatedBy:model,topic};
+      articles.unshift(article);await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));await env.RADAR_KV.put(usageKey,String(used+1),{expirationTtl:172800});
+      return json({ok:true,article,articles,remaining:2-used});
+    }
     if(action==="studio_article_save"){
       const id=String(body.id||crypto.randomUUID()).slice(0,64);
       const title=String(body.title||"").trim().slice(0,180);
@@ -610,7 +637,7 @@ async function handleDashboardApi(request,env){
   return json({ok:true,partial:listed.keys.length>=100,loadedOrderCount:orders.length,clients:activeClients,mergedClientCount:clients.length-activeClients.length,user:{id:chatId,firstName:String(user.first_name||"")},summary:{
     totalOrders:totalStat||listed.keys.length,crmCount,received,expenses,dealAmount,balance,expectedProfit,profit:received-expenses,
     reminders:reminderKeys.keys.length,favorites:favorites.keys.length,dailyOrders
-  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,studioArticles,studioInquiries,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
+  },stages,orders:orders.slice(0,500),salesClients,duplicates,ambiguousLinks,mergeLog,pitchTemplates,leads,products,marketAssets,studioArticles,studioInquiries,studioAiReady:!!env.GEMINI_API_KEY,monthlyFinance:[...monthlyMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12),sources,sourceQuality,sourceStatuses,settings:await getRadarSettings(env),generatedAt:Date.now()});
 }
 
 function moscowDateParts(timestamp=Date.now()){

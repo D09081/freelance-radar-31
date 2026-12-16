@@ -299,7 +299,12 @@ async function handleDashboardApi(request,env){
       if(articles.some(x=>x.slug===slug&&x.id!==id))return json({ok:false,error:"Такой адрес статьи уже занят."},409);
       articles=articles.filter(x=>x.id!==id);articles.unshift(article);
       await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));
-      return json({ok:true,article,articles:articles.slice(0,200)});
+      let promoted=false;
+      if(article.status==="published"&&!article.promotedAt){
+        promoted=await promoteStudioArticle(env,article);
+        if(promoted){article.promotedAt=Date.now();articles[0]=article;await env.RADAR_KV.put("studio:articles",JSON.stringify(articles.slice(0,200)));}
+      }
+      return json({ok:true,article,articles:articles.slice(0,200),promoted});
     }
     if(action==="studio_article_delete"){
       const id=String(body.id||"").slice(0,64);let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");}catch{}
@@ -675,6 +680,16 @@ async function checkReminders(env,now=Date.now()){
     if(result?.ok)await env.RADAR_KV.delete(item.name);
   }
 }
+async function promoteStudioArticle(env,article){
+  if(!env.BOT_TOKEN||!env.STUDIO_CHANNEL_ID||!article?.slug)return false;
+  const safe=value=>String(value||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  const origin=String(env.STUDIO_PUBLIC_URL||"https://freelance-radar-31.taxiradar31.workers.dev").replace(/\/$/,"");
+  const message="✦ <b>"+safe(article.title)+"</b>\n\n"+safe(article.description||"Новый практический материал Radar Studio.")+"\n\n<a href=\""+origin+"/blog/"+encodeURIComponent(article.slug)+"\">Читать статью</a>";
+  try{
+    const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.STUDIO_CHANNEL_ID,text:message,parse_mode:"HTML",disable_web_page_preview:false}),signal:AbortSignal.timeout(10000)});
+    const result=await response.json();return !!result?.ok;
+  }catch{return false;}
+}
 async function publishStudioArticles(env){
   if(!env.RADAR_KV)return;
   let articles=[];try{articles=JSON.parse(await env.RADAR_KV.get("studio:articles")||"[]");}catch{return;}
@@ -682,7 +697,9 @@ async function publishStudioArticles(env){
   const now=Date.now();let changed=false;
   for(const article of articles){
     if(article&&article.status==="scheduled"&&Number(article.publishAt)>0&&Number(article.publishAt)<=now){
-      article.status="published";article.publishedAt=now;article.updatedAt=now;changed=true;
+      article.status="published";article.publishedAt=now;article.updatedAt=now;
+      if(!article.promotedAt){const promoted=await promoteStudioArticle(env,article);if(promoted)article.promotedAt=now;}
+      changed=true;
     }
   }
   if(changed)await env.RADAR_KV.put("studio:articles",JSON.stringify(articles));

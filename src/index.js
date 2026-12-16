@@ -1,4 +1,5 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
+import { handlePublicRequest } from "./studio.js";
 import { buildSalesModel, findDuplicates, previewMerge, applyMerge, rollbackMerge, listMergeLog } from "./crm.js";
 const KEY_PREFIX = "order:";
 const MAX_FEED_ITEMS = 50;
@@ -65,7 +66,10 @@ export default {
         return json({ok:false,error:"Сервер не смог собрать данные кабинета.",code:"DASHBOARD_LOAD_FAILED",detail:String(error?.message||"Unknown server error").slice(0,220)},503);
       }
     }
-    if (url.pathname === "/") return json({ok:true, app:"Freelance Radar 31", status:"running", dashboard:"/app"});
+    if (url.pathname === "/" || url.pathname.startsWith("/services/") || url.pathname === "/blog" || url.pathname.startsWith("/blog/") || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/api/public-lead") {
+      const publicResponse = await handlePublicRequest(request, env);
+      if (publicResponse) return publicResponse;
+    }
     if (url.pathname === "/health") {
       if (url.searchParams.get("deep") === "1") {
         const started=Date.now(),checks={binding:!!env.RADAR_KV,bot:!!env.BOT_TOKEN};

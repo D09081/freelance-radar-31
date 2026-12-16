@@ -59,6 +59,13 @@ test("public lead form stores inquiry and rate-limits repeated submissions",asyn
   const stored=JSON.parse(await env.RADAR_KV.get("studio:inquiries"));
   assert.equal(stored.length,1);
   assert.equal(stored[0].status,"new");
+  const crmLeads=JSON.parse(await env.RADAR_KV.get("leads:100"));
+  assert.equal(crmLeads.length,1);
+  assert.equal(crmLeads[0].need,"Нужен Telegram-бот для приёма заказов");
+  const status=await worker.fetch(adminRequest({action:"studio_inquiry_status",id:stored[0].id,status:"in_progress"}),env,{waitUntil(){}});
+  assert.equal(status.status,200);
+  const updatedCrm=JSON.parse(await env.RADAR_KV.get("leads:100"));
+  assert.equal(updatedCrm[0].status,"prepared");
   const second=await worker.fetch(request(),env,{waitUntil(){}});
   assert.equal(second.status,429);
 });
